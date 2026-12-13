@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: "\uC8FC\uC778\uACF5 \uB274 \uBC18\uCE21\uBA74 \uC218\uC815\uBCF8_SkeletonData"
   m_EditorClassIdentifier: spine-unity::Spine.Unity.SkeletonDataAsset
   atlasAssets:
-  - {fileID: 11400000, guid: 195a68d3ede27ed459e589cc80a4bf14, type: 2}
+  - {fileID: 11400000, guid: 6bf870c706838344f884660b59daa84d, type: 2}
   scale: 0.01
-  skeletonJSON: {fileID: 4900000, guid: 2893190ce1924046be6acfd12ec77a22, type: 3}
+  skeletonJSON: {fileID: 4900000, guid: a0fced494c3e48041a02a8929d5fd0e2, type: 3}
   isUpgradingBlendModeMaterials: 0
   blendModeMaterials:
     requiresBlendModeMaterials: 0
