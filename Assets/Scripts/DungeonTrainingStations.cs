@@ -12,6 +12,7 @@ namespace WesternLemegeton
         {
             public StationKind Kind;
             public PassiveSO Seal;
+            public Vector2 LocalPoint;
             public Vector2 World;
             public TextMesh Label;
         }
@@ -44,22 +45,22 @@ namespace WesternLemegeton
             AddStation(root, center, first + Vector2.right * 7.3f, StationKind.Protection);
         }
 
+        void PositionTrainingStation(TrainingStation station, Vector2 center)
+        {
+            station.World = InPractice
+                ? Rules.OutsideCover(practiceRoom.Placement(station.LocalPoint), .8f)
+                : center + station.LocalPoint;
+            station.Label.transform.parent.localPosition = station.World - center;
+            station.Label.transform.position = PaperWorld.Point(station.World + Vector2.down * 1.10f, .07f);
+        }
+
         void AddStation(Transform root, Vector2 center, Vector2 point, StationKind kind, PassiveSO seal = null)
         {
-            Vector2 world = center + point;
-            if (InPractice)
-            {
-                // The weapon room uses an authored obstacle layout. Place the plate
-                // on walkable ground using the same clearance as the player's body.
-                world = Rules.OutsideCover(practiceRoom.Placement(point), .8f);
-                point = world - center;
-            }
-            var station = new TrainingStation { Kind = kind, Seal = seal, World = world };
+            var station = new TrainingStation { Kind = kind, Seal = seal, LocalPoint = point };
             trainingStations.Add(station);
             string name = StationName(station);
             var plate = new GameObject(name).transform;
             plate.SetParent(root, false);
-            plate.localPosition = point;
             if (seal)
             {
                 Ink.Shape("Brass rim", plate, Vector2.zero, Vector2.one * 1.55f, Ink.Gold, -80, true);
@@ -75,8 +76,9 @@ namespace WesternLemegeton
             Ink.Shape("Nameplate", plate, Vector2.down * 1.10f, new Vector2(2.95f,.72f), new Color(.12f,.09f,.08f,.93f), -78);
             var label = new GameObject("Floor label").AddComponent<TextMesh>();
             label.transform.SetParent(plate,false);
-            label.transform.SetPositionAndRotation(PaperWorld.Point(world + Vector2.down * 1.10f,.07f),
-                Quaternion.Euler(PaperWorld.Pitch,0,0));
+            station.Label = label;
+            PositionTrainingStation(station, center);
+            label.transform.rotation = Quaternion.Euler(PaperWorld.Pitch,0,0);
             label.font = Scene.UI.Element<UnityEngine.UI.Text>("Location").font;
             label.anchor = TextAnchor.MiddleCenter;
             label.alignment = TextAlignment.Center;
@@ -84,7 +86,6 @@ namespace WesternLemegeton
             label.characterSize = .092f;
             label.fontStyle = FontStyle.Bold;
             label.color = new Color(1,.93f,.74f);
-            station.Label = label;
             label.text = name;
             var renderer = label.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = label.font.material;

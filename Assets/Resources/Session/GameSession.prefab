@@ -1244,6 +1244,8 @@ GameObject:
   - component: {fileID: 3113520809699635040}
   - component: {fileID: 921674073754257056}
   - component: {fileID: 6120390334610116231}
+  - component: {fileID: 3178439701268534215}
+  - component: {fileID: 3178439701268534216}
   m_Layer: 0
   m_Name: Game_Systems
   m_TagString: Untagged
@@ -1294,7 +1296,10 @@ MonoBehaviour:
   trialMusicOverride: {fileID: 0}
   trialMusicVolume: 0.16
   trialEffectVolume: 0.23
-  additionalTrialBosses: []
+  additionalTrialBosses:
+  - Prefab: {fileID: 6045581329847303124, guid: 36486b1057854ce0af6fe7e18e0d6666, type: 3}
+    Portrait: {fileID: 0}
+    DisplayName: "\uC81C\uC2A4\uD37C"
   monsterSealPercent: 8
   sealGradeWeights:
   - Grade: 0
@@ -1329,6 +1334,7 @@ MonoBehaviour:
   - {fileID: 7388577224520322663, guid: 4457ba550e8e7c44a878ebdc81dc86f4, type: 3}
   - {fileID: 5806485708312099170, guid: 21ca3ee3b02ae4c4daa778cf07c89647, type: 3}
   - {fileID: 6045581329847303124, guid: 4a6fd5ccab0642538d76330fba2fe199, type: 3}
+  - {fileID: 3448459361593370134, guid: 0d5dd0325c56478e9cfcfda9a597aae6, type: 3}
   UI: {fileID: 8339792264893849966}
 --- !u!82 &822594283957804226
 AudioSource:
@@ -1566,6 +1572,68 @@ MonoBehaviour:
   controller: {fileID: 8969092319622020613}
   dungeon: {fileID: 6169820307610414797}
   gridSpacing: {x: 60, y: 44}
+--- !u!114 &3178439701268534215
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8333648266763254660}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49535c67670d4f8b8678738d69ea6460, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.RoomScaleSettings
+  normalRoomScale: 1
+  combatRoomScale: 1
+--- !u!114 &3178439701268534216
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8333648266763254660}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09644c2f1f68480fad5932d690d06add, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.VisionManager
+  townRoom:
+    pitch: 47
+    distance: 26
+    FOV: 38
+    transitionSeconds: 1
+    horizontalMargin: 9
+    verticalMargin: 6.5
+    horizontalFollow: 1
+    verticalFollow: 1
+  nonCombatRoom:
+    pitch: 47
+    distance: 26
+    FOV: 38
+    transitionSeconds: 1
+    horizontalMargin: 9
+    verticalMargin: 6.5
+    horizontalFollow: 1
+    verticalFollow: 1
+  combatRoom:
+    pitch: 47
+    distance: 26
+    FOV: 38
+    transitionSeconds: 1.5
+    horizontalMargin: 9
+    verticalMargin: 6.5
+    horizontalFollow: 1
+    verticalFollow: 1
+  bossRoom:
+    pitch: 47
+    distance: 26
+    FOV: 38
+    transitionSeconds: 2
+    horizontalMargin: 9
+    verticalMargin: 6.5
+    horizontalFollow: 0.7
+    verticalFollow: 0.45
 --- !u!1 &8566355440228327117
 GameObject:
   m_ObjectHideFlags: 0

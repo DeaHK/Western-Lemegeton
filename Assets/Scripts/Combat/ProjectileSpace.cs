@@ -40,7 +40,7 @@ namespace WesternLemegeton
         }
 
         // 기존 맵에는 장애물 높이 정보가 없으므로 기존처럼 그 지면 영역은 모든 높이에서 탄환을 막습니다.
-        public static float WallDistance(Ray ray, float length, float radius)
+        public static float WallDistance(Ray ray, float length, float radius, float northLimit = float.NegativeInfinity)
         {
             float nearest = length;
             foreach (Rect r in Dungeon.Obstacles)
@@ -50,22 +50,48 @@ namespace WesternLemegeton
             Vector2 room = Rules.RoomOrigin;
             Vector2 extent = Rules.RoomHalfSize - Vector2.one * .2f;
             if (ray.origin.x < room.x-extent.x || ray.origin.x > room.x+extent.x ||
-                ray.origin.z < room.y-extent.y || ray.origin.z > room.y+extent.y || ray.origin.y < 0) return 0;
+                ray.origin.z < room.y-extent.y || ray.origin.y < 0) return 0;
             if (ray.direction.x > 0) nearest = Mathf.Min(nearest, (room.x+extent.x-ray.origin.x)/ray.direction.x);
             if (ray.direction.x < 0) nearest = Mathf.Min(nearest, (room.x-extent.x-ray.origin.x)/ray.direction.x);
-            if (ray.direction.z > 0) nearest = Mathf.Min(nearest, (room.y+extent.y-ray.origin.z)/ray.direction.z);
             if (ray.direction.z < 0) nearest = Mathf.Min(nearest, (room.y-extent.y-ray.origin.z)/ray.direction.z);
             if (ray.direction.y < 0) nearest = Mathf.Min(nearest, -ray.origin.y/ray.direction.y);
+            float roomNorth = room.y + extent.y;
+            float north = Mathf.Max(roomNorth, northLimit);
+            if (ray.origin.z > north || ray.GetPoint(nearest).z > north)
+            {
+                north = Mathf.Max(north, NorthProjectileLimit(roomNorth));
+                if (ray.origin.z > north) return 0;
+                if (ray.direction.z > 0) nearest = Mathf.Min(nearest, (north - ray.origin.z) / ray.direction.z);
+            }
             return Mathf.Max(0, nearest);
         }
 
+        // 북벽을 넘는 탄환만 추가 검사한다. 이동 경계와 엄폐물은 기존 판정을 사용한다.
+        static float NorthProjectileLimit(float north)
+        {
+            if (!Dungeon.I) return north;
+            float limit = north;
+            foreach (var enemy in Dungeon.I.Enemies)
+            {
+                if (!enemy || !enemy.isActiveAndEnabled || enemy.Dead || enemy.transform.position.y < north ||
+                    !enemy.TryGetComponent<CombatBody>(out var body) || !body.BeyondNorthWall) continue;
+                body.Geometry(out var center, out var half, out var rotation);
+                // 피격 상자를 월드 Z축에 투영해 가장 뒤쪽 모서리와 총구까지 포함한다.
+                Vector3 axis = Quaternion.Inverse(rotation) * Vector3.forward;
+                float depth = Vector3.Dot(half, new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z)));
+                limit = Mathf.Max(limit, Mathf.Max(center.z + depth, body.Muzzle.z) + .2f);
+            }
+            return limit;
+        }
+
         public static bool Sweep(Dungeon game, Vector3 from, Vector3 to, bool hostile, float radius,
-            out Vector3 point, out Enemy enemy, out bool hunter)
+            out Vector3 point, out Enemy enemy, out bool hunter, float northLimit = float.NegativeInfinity,
+            System.Func<Enemy, bool> enemyFilter = null)
         {
             enemy = null; hunter = false;
             Vector3 delta = to-from; float length = delta.magnitude;
             Ray ray = new Ray(from, length > .000001f ? delta/length : Vector3.right);
-            float nearest = WallDistance(ray, length, radius);
+            float nearest = WallDistance(ray, length, radius, northLimit);
             bool hit = nearest < length;
             if (hostile)
             {
@@ -73,13 +99,15 @@ namespace WesternLemegeton
                     (t < nearest || (!hit && t <= nearest)))
                 { nearest = t; hit = hunter = true; }
             }
-            else
+            // 필터를 지정한 적 탄환만 헌터와 적 양쪽 중 가장 가까운 대상을 검사한다.
+            if (!hostile || enemyFilter != null)
             {
                 foreach (var candidate in game.Enemies)
                     if (candidate && !candidate.Dead && candidate.gameObject.activeInHierarchy &&
+                        (enemyFilter == null || enemyFilter(candidate)) &&
                         CombatBody.For(candidate).Cast(ray, length, radius, out float t) &&
                         (t < nearest || (!hit && t <= nearest)))
-                    { nearest = t; enemy = candidate; hit = true; }
+                    { nearest = t; enemy = candidate; hit = true; hunter = false; }
             }
             point = hit ? ray.GetPoint(nearest) : to;
             return hit;

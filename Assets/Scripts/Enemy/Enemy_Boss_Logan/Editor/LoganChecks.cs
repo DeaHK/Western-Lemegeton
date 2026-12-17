@@ -10,6 +10,46 @@ namespace WesternLemegeton.EditorTools
     public static class LoganChecks
     {
         static void Check(bool ok,string message) { if(!ok) throw new Exception("LOGAN_FAILED: "+message); }
+        static void CheckWhipAndFuse(Dungeon game, Enemy enemy, LoganBossAttack attack)
+        {
+            attack.Cancel();
+            attack.EnableWhip = attack.EnableDynamite = false;
+            attack.EnableDynamiteDodge = false;
+            game.Hero.Hp = 100;
+            game.Hero.transform.position = Vector2.right * 2;
+            attack.Tick(game, 1, 2);
+            Check(attack.Action == LoganBossAttack.ActionState.Aim && !game.Hero.KnockedBack, "Close shotgun starts by aiming");
+            attack.Tick(game, 1, attack.Shotgun.AimSeconds);
+            Check(game.Hero.KnockedBack && !game.Hero.ThrownToWall, "Firing applies the whip pull");
+            game.Hero.SendMessage("TickChargeKnockback", .22f);
+            attack.Tick(game, 1, .22f);
+            var stick = game.Hero.GetComponentInChildren<LoganAttachedDynamite>();
+            Check(game.Hero.ThrownToWall && stick && stick.Hp == 20, "Entering grab radius in time attaches a 20 HP stick");
+            var volley = UnityEngine.Object.FindFirstObjectByType<LoganDynamiteVolley>();
+            volley.Advance(game, attack.Dynamite.FuseSeconds + 1);
+            Check(volley && stick && stick.Hp == 20, "Airborne time does not burn the fuse");
+            Dungeon.Obstacles = new[] {new Rect(4,-2,1,4)};
+            game.Hero.SendMessage("TickChargeKnockback", 1f);
+            Check(!game.Hero.ThrownToWall && game.Hero.Stunned && game.Pos.x < 4 && game.Pos.x > 3, "Wall impact stops throw and stuns");
+            volley.Advance(game, .01f);
+            game.Hero.LastMove = Vector2.left;
+            stick.SendMessage("Update");
+            Check(stick.Hp == 17, "Changing direction removes three HP");
+            stick.HandlesDirectHit(Stigmas.StigmaOwner.Player, true, 101);
+            stick.HandlesDirectHit(Stigmas.StigmaOwner.Player, true, 101);
+            Check(stick.Hp == 7, "A dagger skill deals fixed damage once");
+            volley.Advance(game, attack.Dynamite.FuseSeconds * .75f);
+            stick.HandlesDirectHit(Stigmas.StigmaOwner.Raven, false, 0);
+            Check(stick.Dead && !stick.gameObject.activeSelf, "Raven damage drops the stick and disables its hurtbox");
+            Vector2 dropped = game.Pos;
+            game.Hero.transform.position = Vector2.left * 12;
+            enemy.transform.position = game.Hero.transform.position;
+            volley.Advance(game, .01f);
+            Check(volley.Threatens(dropped,0) && !volley.Threatens(game.Pos,0), "Dropped bomb stays on the ground");
+            volley.Advance(game, attack.Dynamite.FuseSeconds * .25f);
+            Check(!volley, "Detachment preserves fuse deadline");
+        }
+
         [MenuItem("Western Lemegeton/Tests/Check Logan")]
         public static void Run()
         {
@@ -27,19 +67,18 @@ namespace WesternLemegeton.EditorTools
                 var enemy=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<Enemy>("Assets/Editable/Actors/Logan.prefab"));
                 enemy.Init(3,9); enemy.transform.position=Vector2.zero;
                 var attack=enemy.GetComponent<LoganBossAttack>();
-                Check(enemy.Hp==350 && enemy.MaxHp==350,"Health remains 350 in later rooms");
+                Check(enemy.Hp==750 && enemy.MaxHp==750,"Health remains 750 in later rooms");
                 game.Hero.transform.position=Vector2.right*5;
-                var movement=enemy.GetComponent<EnemyKeepDistanceMovement>();
-                Check(movement && !movement.UseAttackRange && movement.ApproachRange==4 && movement.ApproachRangeFactor==1,
-                    "Movement stop distance is independent from skill ranges");
+                var movement=enemy.GetComponent<LoganMovement>();
+                Check(movement && movement.OrbitRadius==4,"Logan movement is configured");
                 enemy.GetComponent<EnemyBasicBrain>().Tick(game,1,.1f);
                 Check(enemy.transform.position.x>0,"Phase-one aim permits chase movement");
+                game.Hero.transform.position=Vector2.right*4;
                 enemy.transform.position=Vector2.zero;
-                movement.ApproachRange=6;
                 enemy.GetComponent<EnemyBasicBrain>().Tick(game,1,.1f);
-                Check(enemy.transform.position.x==0 && attack.ActivePattern==LoganBossAttack.Pattern.Barrage,
-                    "Independent stop range stops movement without cancelling in-range attack");
-                movement.ApproachRange=4;
+                Check(Mathf.Abs(Vector2.Distance(game.Pos,enemy.transform.position)-4)<.01f && Mathf.Abs(enemy.transform.position.y)>.1f,
+                    "At preferred distance Logan moves along the orbit");
+                enemy.transform.position=Vector2.zero;
                 Check(attack.ActivePattern==LoganBossAttack.Pattern.Barrage,"Barrage has priority when ready");
                 Check(attack.Tick(game,1,1),"Fire transition blocks chase");
                 Check(attack.Action==LoganBossAttack.ActionState.Fire,"One-second aim starts fire");
@@ -56,6 +95,7 @@ namespace WesternLemegeton.EditorTools
                 Check(attack.ActivePattern==LoganBossAttack.Pattern.None,"Recovery releases current pattern");
                 attack.Tick(game,1,0);
                 Check(attack.ActivePattern==LoganBossAttack.Pattern.MachineGun,"Machine gun fills barrage cooldown");
+                typeof(LoganBossAttack).GetField("skillRemaining",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(attack,0f);
                 typeof(LoganBossAttack).GetField("barrageCooldown",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(attack,0f);
                 int beforeCancel=UnityEngine.Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None).Length;
                 attack.Tick(game,1,0);
@@ -67,6 +107,9 @@ namespace WesternLemegeton.EditorTools
                 attack.Tick(game,1,1);
                 typeof(LoganBossAttack).GetField("barrageCooldown",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(attack,0f);
                 Check(!attack.SignalBarrage(),"External signal cannot interrupt machine-gun fire");
+                game.Hero.transform.position=Vector2.left*6;
+                bool blocksMovement=attack.Tick(game,1,.1f);
+                Check(!blocksMovement && attack.LockedAim==CombatBody.For(game.Hero).Center,"Machine gun tracks while firing and permits movement");
                 attack.Tick(game,1,attack.MachineGun.Duration);
                 Check(attack.Action==LoganBossAttack.ActionState.Recovery,"Machine gun has recovery");
                 attack.Tick(game,1,attack.RecoveryRemaining);
@@ -88,13 +131,12 @@ namespace WesternLemegeton.EditorTools
                 attack.Tick(game,1,0);
                 Check(attack.ActivePattern==LoganBossAttack.Pattern.Whip,"Whip wins close-range priority");
                 game.Hero.transform.position=Vector2.right*12;
-                float stop=movement.ApproachRange;
+
                 attack.Tick(game,1,1);
-                Check(attack.Action==LoganBossAttack.ActionState.Active && Mathf.Abs(attack.SkillMovementMultiplier-1.8f)<.001f,
+                Check(attack.Action==LoganBossAttack.ActionState.Active && Mathf.Abs(attack.SkillMovementMultiplier-1.5f)<.001f,
                     "Whip uses negative slow to accelerate");
-                Check(movement.ApproachRange==0 && movement.RetreatDistance==0 && !movement.UseAttackRange,"Active whip can chase into melee range");
+                Check(attack.ApproachHunter,"Active whip chases the hunter");
                 attack.Cancel();
-                Check(movement.ApproachRange==stop && movement.ApproachRangeFactor==1 && !movement.UseAttackRange,"Whip restores independent movement settings");
                 attack.Tick(game,1,0);
                 Check(attack.ActivePattern==LoganBossAttack.Pattern.Dynamite,"Dynamite wins when whip is unavailable");
                 attack.Cancel(); attack.EnableDynamite=false; attack.EnableWhip=false;
@@ -107,6 +149,7 @@ namespace WesternLemegeton.EditorTools
                 Check(attack.Action==LoganBossAttack.ActionState.Recovery && !attack.SignalWhip(),"Shotgun waits in recovery after pellets");
                 attack.Tick(game,1,attack.RecoveryRemaining);
                 attack.Tick(game,1,0);
+                attack.Tick(game,1,attack.BasicAttackCooldown);
                 attack.EnableWhip=true; game.Hero.transform.position=Vector2.right;
                 typeof(LoganBossAttack).GetField("whipCooldown",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(attack,0f);
                 beforeCancel=UnityEngine.Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None).Length;
@@ -134,6 +177,17 @@ namespace WesternLemegeton.EditorTools
                 attack.Tick(game,1,.2f);
                 Check(!attack.IsDodgingDynamite && attack.ActivePattern==patternBefore && !danger.Threatens(enemy.transform.position,0),"Dodge lands safely and retains original pattern");
                 RobeManPoisonZone.Remove(danger.gameObject);
+                CheckWhipAndFuse(game, enemy, attack);
+                // A shot crosses the hunter during the fade without consuming HP or disappearing on contact.
+                game.Hero.SafeEntry();
+                Vector3 center = CombatBody.For(game.Hero).Center;
+                var fading = Bullet.SpawnWorld(center - Vector3.right, Vector3.right * 8, 12, true, 2);
+                typeof(Dungeon).GetMethod("FadeHostileBullets", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+                float hp = game.Hero.Hp;
+                fading.SendMessage("Advance", .25f);
+                Check(game.Hero.Hp == hp && fading.WorldPosition.x > center.x &&
+                    Mathf.Abs(fading.GetComponent<SpriteRenderer>().color.a - .5f) < .001f,
+                    "Cleared-room bullet passes harmlessly through the hunter and fades");
                 Debug.Log("LOGAN_CHECKS_PASSED");
             }
             finally

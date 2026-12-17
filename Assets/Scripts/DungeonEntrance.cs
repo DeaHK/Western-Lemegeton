@@ -34,7 +34,9 @@ namespace WesternLemegeton
         RoomAuthoring practiceRoom;
         Enemy target;
         Vector2 houseDoor, practiceDoor;
-        readonly Vector2[] gunPoints = new Vector2[3];
+        readonly Transform[] gunPoints = new Transform[3];
+        RoomDoor practiceExitDoor;
+        Transform practiceExitMarker;
         static readonly Vector2 HouseCenter = new Vector2(-350, -350);
         public const float HouseInteriorScale = 1f;
         static Vector2 HousePoint(Vector2 local) => HouseCenter + local * HouseInteriorScale;
@@ -85,7 +87,6 @@ namespace WesternLemegeton
 
         void PrepareHouseEntrance()
         {
-            if (houseMarker) return;
             // Wnn3 is the residence in the lower middle row of the authored Hirva map.
             foreach (var footprint in Scene.Hirva.GetComponentsInChildren<WorldFootprint>(true))
             {
@@ -94,7 +95,8 @@ namespace WesternLemegeton
                 if (!node || node.name != "Wnn3") continue;
                 Rect r = footprint.Bounds;
                 houseDoor = Rules.OutsideCover(new Vector2(r.center.x, r.yMin - .65f));
-                houseMarker = Ink.Shape("House entrance", null, houseDoor, new Vector2(1.4f,.45f), Ink.Cyan, -20, true).gameObject;
+                if (houseMarker) houseMarker.transform.position = houseDoor;
+                else houseMarker = Ink.Shape("House entrance", null, houseDoor, new Vector2(1.4f,.45f), Ink.Cyan, -20, true).gameObject;
                 return;
             }
         }
@@ -146,6 +148,9 @@ namespace WesternLemegeton
             var authored = Scene.Rooms[0];
             practiceRoom = Instantiate(authored, new Vector3(-400,0,-400), Quaternion.identity);
             practiceRoom.name = "Weapon Selection Room";
+            // 고정 던전에서는 전투 방에 이미 적용된 좌표를 함께 복제합니다.
+            practiceRoom.LayoutScale = authored.LayoutScale;
+            RoomScales.ApplyNormal(practiceRoom);
             practiceRoom.gameObject.SetActive(true);
             foreach (var room in Rooms) room.Layout.Root.gameObject.SetActive(false);
             ApplyFootprints(practiceRoom.Capture(), practiceRoom.Center);
@@ -153,20 +158,17 @@ namespace WesternLemegeton
             var center = practiceRoom.Center;
             for (int i=0; i<gunPoints.Length; i++)
             {
-                gunPoints[i] = Rules.OutsideCover(practiceRoom.Placement(new Vector2((i-1)*3,0)));
                 var icon = GunIcon((Player.Firearm)i);
                 float width = 1.35f + .35f * i;
-                EntryArt(practiceProps.transform,GunSprites[i],gunPoints[i],
-                    new Vector2(width,width * icon.rect.height / icon.rect.width),2);
+                gunPoints[i] = EntryArt(practiceProps.transform,GunSprites[i],Vector2.zero,
+                    new Vector2(width,width * icon.rect.height / icon.rect.width),2).transform;
             }
-            Vector2 targetPos = Rules.OutsideCover(practiceRoom.Placement(new Vector2(0,3.4f)));
-            var visual = EntryArt(practiceProps.transform,"Training_Scarecrow",targetPos,new Vector2(1.5f,1.9f),-25);
+            var visual = EntryArt(practiceProps.transform,"Training_Scarecrow",Vector2.zero,new Vector2(1.5f,1.9f),-25);
             target = visual.gameObject.AddComponent<Enemy>();
             target.AuxiliaryTarget = true;
             target.MaxHp = target.Hp = 1;
             var anchor = new GameObject("Practice hit volume").transform;
             anchor.SetParent(practiceProps.transform);
-            anchor.position = PaperWorld.Point(targetPos,.9f);
             var body = CombatBody.For(target);
             body.BodyAnchor = anchor;
             body.BodySize = new Vector3(1.5f,1.9f,.7f);
@@ -178,17 +180,47 @@ namespace WesternLemegeton
                 if (door && (!exit || door.Position.x > exit.Position.x)) exit = door;
             foreach (var door in practiceRoom.Doors)
                 if (door && door != exit) door.gameObject.SetActive(false);
-            practiceDoor = Rules.OutsideCover(exit ? exit.Position : practiceRoom.Placement(new Vector2(11,0)));
+            practiceExitDoor = exit;
             if (exit)
             {
                 exit.enabled = false;
                 if (exit.Marker) exit.Marker.color = Ink.Cyan;
             }
-            Ink.Shape("Practice exit",practiceProps.transform,practiceDoor,new Vector2(2,.65f),Ink.Cyan,-2,true);
+            practiceExitMarker = Ink.Shape("Practice exit",practiceProps.transform,Vector2.zero,new Vector2(2,.65f),Ink.Cyan,-2,true).transform;
+            PositionPracticeProps();
             State = RunState.Exit;
             BuildTrainingStations(practiceProps.transform, center);
             PlaceAt(Rules.OutsideCover(practiceRoom.Placement(new Vector2(0,-2.5f))));
             Tell("무기 테스트실 · 총 앞에서 T · 표적 시험 후 청록색 출구에서 F");
+        }
+
+        // 런타임에 만든 상호작용 지점은 새 장애물 배치를 기준으로 다시 놓습니다.
+        internal void RefreshActiveRoomLayout(WesternEnvironment.Layout layout)
+        {
+            ApplyFootprints(layout, layout.Authored.Center);
+            if (InPractice && practiceProps)
+            {
+                PositionPracticeProps();
+                foreach (var station in trainingStations)
+                    PositionTrainingStation(station, practiceRoom.Center);
+            }
+            else if (IsTown)
+            {
+                if (houseMarker) PrepareHouseEntrance();
+                if (trialGate) PrepareTrialGate();
+            }
+        }
+
+        void PositionPracticeProps()
+        {
+            for (int i = 0; i < gunPoints.Length; i++)
+                gunPoints[i].position = Rules.OutsideCover(practiceRoom.Placement(new Vector2((i - 1) * 3, 0)));
+
+            Vector2 targetPos = Rules.OutsideCover(practiceRoom.Placement(new Vector2(0, 3.4f)));
+            target.transform.position = targetPos;
+            CombatBody.For(target).BodyAnchor.position = PaperWorld.Point(targetPos, .9f);
+            practiceDoor = Rules.OutsideCover(practiceExitDoor ? practiceExitDoor.Position : practiceRoom.Placement(new Vector2(11, 0)));
+            practiceExitMarker.position = practiceDoor;
         }
 
         void PracticeHit(Enemy dummy)
@@ -207,7 +239,7 @@ namespace WesternLemegeton
 
         int NearbyGun()
         {
-            for (int i=0; i<gunPoints.Length; i++) if (Vector2.Distance(Pos,gunPoints[i]) < 1.35f) return i;
+            for (int i=0; i<gunPoints.Length; i++) if (Vector2.Distance(Pos,gunPoints[i].position) < 1.35f) return i;
             return -1;
         }
 

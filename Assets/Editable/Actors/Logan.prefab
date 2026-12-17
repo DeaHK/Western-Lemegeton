@@ -1176,17 +1176,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 8231750873085546022}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7268b92a61f54012af13b9a5adf436f0, type: 3}
+  m_Script: {fileID: 11500000, guid: e1638f70b923492eabca71ffb73ca28a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.EnemyKeepDistanceMovement
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.LoganMovement
   Speed: 2.2
-  UseAttackRange: 0
-  ApproachRange: 4
-  ApproachRangeFactor: 1
-  RetreatDistance: 0
+  OrbitRadius: 4
   BodyRadius: 0.5
-  SeparationDistanceSquared: 1.4
-  SeparationStrength: 0.7
+  SideCheckDistance: 2
+  FrontObstacleCheckDistance: 0.3
 --- !u!114 &900000003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1200,6 +1197,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.LoganBossAttack
   CrowdControl: 0
+  BasicAttackCooldown: 1
+  SkillCooldown: 2
+  MachineGunSpread: 4
+  WhipKnockback: -3
+  GrabRange: 1
+  ThrowSpeed: 14
   EnableMachineGun: 1
   EnableBarrage: 1
   MachineGun:
@@ -1228,7 +1231,7 @@ MonoBehaviour:
     LeapHeight: 0.7
     SweepAngle: 35
     SweepCyclesPerSecond: 1
-  WhipRange: 3
+  WhipRange: 4.5
   BodyRadius: 0.5
   TransitionSeconds: 5
   TransitionFov: 23
@@ -1251,30 +1254,27 @@ MonoBehaviour:
   Shotgun:
     AimMoveMultiplier: 0.5
     CrowdControl: 0
-    SwingCrowdControl: 2
+    WhipCrowdControl: 2
     RecoverySeconds: 0.5
     TriggerRange: 8
     AimSeconds: 1
     Damage: 10
-    SwingAngle: 100
-    SwingRange: 3
-    SwingSeconds: 0.3
-    SwingRangeDisplaySeconds: 0.5
-    KnockbackDistance: 3
-    StunSeconds: 0.5
+    WhipArcAngle: 100
+    WhipReach: 3
+    WhipDisplaySeconds: 0.5
     PelletCount: 7
     SpreadAngle: 20
     BulletDistance: 8
     BulletSpeed: 12
   Whip:
-    CrowdControl: 0
+    CrowdControl: 2
     RecoverySeconds: 0.5
     WindupSeconds: 1
     Damage: 20
     HitInterval: 0.5
     Duration: 3
     SlowFraction: -0.25
-    AttackRadius: 3
+    AttackRadius: 4.5
     Cooldown: 8
   Dynamite:
     CrowdControl: 0

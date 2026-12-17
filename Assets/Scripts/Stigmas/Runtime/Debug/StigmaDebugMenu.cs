@@ -24,6 +24,7 @@ namespace WesternLemegeton.Stigmas
         StigmaOwner owner;
         int definitionIndex;
         int tab, enemyIndex;
+        bool jasperPhaseTwo;
         Vector2 enemyScroll;
         Vector2 scroll;
         string message = "획득 → 장착 → 단계 변경 순서로 확인합니다.";
@@ -131,20 +132,38 @@ namespace WesternLemegeton.Stigmas
             else
             {
                 enemyIndex = Mathf.Clamp(enemyIndex, 0, prefabs.Length - 1);
+                if (!(prefabs[enemyIndex] is JasperEnemy)) jasperPhaseTwo = false;
                 for (int i = 0; i < prefabs.Length; i++)
                 {
-                    GUI.enabled = prefabs[i];
-                    string label = "[" + i + "] " + (prefabs[i] ? prefabs[i].name : "연결 없음");
-                    if (GUILayout.Toggle(enemyIndex == i, label, GUI.skin.button) && prefabs[i]) enemyIndex = i;
+                    Enemy prefab = prefabs[i];
+                    GUI.enabled = prefab;
+                    string label = "[" + i + "] " + (prefab ? prefab.name : "연결 없음");
+                    if (prefab is JasperEnemy)
+                    {
+                        DrawSpawnOption(i, false, label + " (1페이즈)");
+                        DrawSpawnOption(i, true, label + " (2페이즈)");
+                    }
+                    else DrawSpawnOption(i, false, label);
                 }
             }
             GUILayout.EndScrollView();
             GUI.enabled = game && game.CanDebugSpawnEnemy && prefabs != null && prefabs.Length > 0 && prefabs[enemyIndex];
-            if (GUILayout.Button("선택한 몬스터 1마리 소환", GUILayout.Height(35))) game.TryDebugSpawnEnemy(enemyIndex, out message);
+            if (GUILayout.Button("선택한 몬스터 1마리 소환", GUILayout.Height(35)))
+                game.TryDebugSpawnEnemy(enemyIndex, out message, jasperPhaseTwo);
             GUI.enabled = true;
             if (!game || !game.CanDebugSpawnEnemy) GUILayout.Label("소환은 던전 전투 방에서 사용할 수 있습니다.");
             GUILayout.Label(message);
             if (GUILayout.Button("닫기")) hud.StigmaDebugOpen = false;
+        }
+
+        void DrawSpawnOption(int prefabIndex, bool phaseTwo, string label)
+        {
+            bool selected = enemyIndex == prefabIndex && jasperPhaseTwo == phaseTwo;
+            if (GUILayout.Toggle(selected, label, GUI.skin.button))
+            {
+                enemyIndex = prefabIndex;
+                jasperPhaseTwo = phaseTwo;
+            }
         }
 #endif
     }

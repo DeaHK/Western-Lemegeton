@@ -173,7 +173,39 @@ namespace WesternLemegeton
 
             // 보스전 도중 메인으로 이탈
             g.OpenTrialGallery(); yield return Ready();
-            g.StartTrialBattle(); yield return new WaitForSeconds(2f);
+            string firstChoice = g.TrialBossName;
+            while (g.TrialBossName != "제스퍼 (2페이즈)")
+            {
+                g.CycleTrialBoss(1);
+                if (g.TrialBossName == firstChoice) break;
+            }
+            Check(g.TrialBossName == "제스퍼 (2페이즈)", "Jasper ground start is selectable in the gallery");
+            g.StartTrialBattle();
+            var trialJasper = g.TrialBoss as JasperEnemy;
+            Check(trialJasper && trialJasper.GetComponent<JasperPhaseOne>().Phase == JasperPhase.Ground &&
+                trialJasper.Hp == trialJasper.MaxHp, "trial Jasper starts on the ground at full health");
+            var enemyPrefabs = g.Scene.EnemyPrefabs ?? Array.Empty<Enemy>();
+            int jasperSlot = Array.FindIndex(enemyPrefabs, enemy => enemy is JasperEnemy);
+            int otherSlot = Array.FindIndex(enemyPrefabs, enemy => enemy && !(enemy is JasperEnemy));
+            Check(!g.TryDebugSpawnEnemy(otherSlot, out _, startJasperInPhaseTwo: true),
+                "second-phase spawn requires a registered Jasper slot");
+            if (jasperSlot >= 0)
+            {
+                Check(g.TryDebugSpawnEnemy(jasperSlot, out string spawnMessage, startJasperInPhaseTwo: true), spawnMessage);
+                var debugJasper = g.Enemies.OfType<JasperEnemy>().Single(e => e != trialJasper);
+                Check(debugJasper.GetComponent<JasperPhaseOne>().Phase == JasperPhase.Ground &&
+                    !debugJasper.GetComponent<CombatBody>().BeyondNorthWall &&
+                    !FindAnyObjectByType<JasperPillar>() && !GameObject.Find("North wall platform"),
+                    "debug Jasper starts on the ground with no first-phase objects");
+                debugJasper.TakeEnvironmentDamage(1);
+                Check(debugJasper.Hp == debugJasper.MaxHp - 1, "ground start removes first-phase damage protection");
+                Check(g.TryDebugSpawnEnemy(jasperSlot, out spawnMessage), spawnMessage);
+                var perchedJasper = g.Enemies.OfType<JasperEnemy>().Last();
+                Check(perchedJasper.GetComponent<JasperPhaseOne>().Phase == JasperPhase.Perched &&
+                    FindObjectsByType<JasperPillar>(FindObjectsSortMode.None).Length == 4,
+                    "same debug slot can also spawn phase one with its four pillars");
+            }
+            yield return new WaitForSeconds(2f);
             m.ReturnToMenu(); yield return Ready();
             Title(g);
             g.EnterTown(); yield return Town(g, "lobby after leaving a boss fight");

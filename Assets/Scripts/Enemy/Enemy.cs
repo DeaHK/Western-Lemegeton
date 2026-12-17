@@ -13,6 +13,9 @@ namespace WesternLemegeton
         [Tooltip("공격 모듈이 없는 기존 몬스터의 군중제어: 0 없음, 1 무적에 차단, 2 일반 무적 관통")]
         [Range(0, 2)] public int CrowdControl = 1;
         [HideInInspector] public bool AuxiliaryTarget;
+        // 인장과 동화만 제외하고 처치 수와 성흔 효과는 그대로 처리합니다.
+        internal bool SuppressLoot;
+        public bool ExcludeFromRavenTarget;
         public event System.Action<Enemy> Damaged;
         public event System.Action<Enemy> Dying;
         // 기존 프리팹의 저장값과 외부 코드의 Hp/MaxHp 접근을 유지합니다.
@@ -278,6 +281,9 @@ namespace WesternLemegeton
 
         #region Damage / Flash
 
+        // 특수 피격 대상은 일반 공격력 계산 대신 자체 판정을 처리할 수 있습니다.
+        public virtual bool HandlesDirectHit(StigmaOwner attacker, bool daggerSkill, long attackId) => false;
+
         public void TakeDamage(float damage)
         {
             TakeStigmaDamage(damage, StigmaOwner.Player, Stigma.Slow(Dungeon.I.Stigmas.Database.Rules.MaximumSlowFraction) > 0);
@@ -338,8 +344,11 @@ namespace WesternLemegeton
             Dungeon.I.Kills++;
             if (Dungeon.I.Stigmas)
             {
-                var rules = Dungeon.I.Stigmas.Database.Rules;
-                Dungeon.I.Wallet.Add(Kind == 3 ? rules.BossCopper : rules.EnemyCopper);
+                if (!SuppressLoot)
+                {
+                    var rules = Dungeon.I.Stigmas.Database.Rules;
+                    Dungeon.I.Wallet.Add(Kind == 3 ? rules.BossCopper : rules.EnemyCopper);
+                }
                 if (triggerOwnerEffects) Dungeon.I.Stigmas.Combat?.Killed(lastDamageOwner, slowedAtDeath);
             }
             warning.enabled = false;
@@ -431,6 +440,7 @@ namespace WesternLemegeton
         // velocity는 기존 검사/도구용 평면 방향입니다. 비행과 충돌은 worldVelocity를 사용합니다.
         Vector2 velocity;
         Vector3 worldPosition, worldVelocity;
+        float northLimit = float.NegativeInfinity;
         float life, damage;
         bool hostile;
         int crowdControl = 1;
@@ -439,6 +449,15 @@ namespace WesternLemegeton
         SpriteRenderer sprite;
         PaperCard card;
         internal bool IsHostile => hostile;
+        const float ClearFadeSeconds = .5f;
+        float fadeDuration, fadeRemaining;
+        internal void FadeOnRoomClear()
+        {
+            if (!hostile || fadeDuration > 0) return;
+            fadeDuration = fadeRemaining = Mathf.Min(ClearFadeSeconds, Mathf.Max(.001f, life));
+        }
+        public float HomingDegreesPerSecond;
+        internal System.Func<Enemy, bool> EnemyHitFilter;
         public Vector3 WorldPosition => worldPosition;
         public Vector3 WorldVelocity => worldVelocity;
 
@@ -451,7 +470,7 @@ namespace WesternLemegeton
         }
 
         public static Bullet SpawnWorld(Vector3 origin, Vector3 velocity, float damage, bool hostile,
-            float life, int stage = 0, long attackId = 0, int crowdControl = 1)
+            float life, int stage = 0, long attackId = 0, int crowdControl = 1, bool fromNorthWall = false)
         {
             var sr = Ink.Shape(hostile ? "Hostile bullet" : "Revolver bullet", null,
                 ProjectileSpace.Ground(origin), hostile ? Vector2.one * .25f : new Vector2(.4f, .1f),
@@ -460,6 +479,8 @@ namespace WesternLemegeton
             bullet.sprite = sr; bullet.card = sr.GetComponent<PaperCard>();
             if (bullet.card) bullet.card.Flat = false;
             bullet.worldPosition = origin; bullet.worldVelocity = velocity;
+            // 벽 밖에서 이미 발사한 탄환은 발사자가 사라져도 방 안으로 들어올 수 있다.
+            if (fromNorthWall) bullet.northLimit = origin.z;
             bullet.velocity = ProjectileSpace.Ground(velocity).normalized * velocity.magnitude;
             bullet.damage = damage; bullet.hostile = hostile; bullet.life = life;
             bullet.crowdControl = Mathf.Clamp(crowdControl, 0, 2);
@@ -479,24 +500,54 @@ namespace WesternLemegeton
             SpawnWorld(origin, direction * speed, damage, hostile, life, stage, attackId, crowdControl);
         }
 
-        void Update()
+        void Update() => Advance(Time.deltaTime);
+
+        // 프레임 중간에 발사된 탄환도 지난 시간만큼 같은 이동·충돌 검사를 적용할 수 있다.
+        internal void Advance(float deltaTime)
         {
             var game = Dungeon.I;
             if (!game || !game.Running) return;
-            float dt = Mathf.Min(Time.deltaTime, Mathf.Max(0, life));
+            if (fadeDuration > 0)
+            {
+                float step = Mathf.Min(fadeRemaining, deltaTime);
+                Vector3 direction = worldVelocity.normalized;
+                float travel = ProjectileSpace.WallDistance(new Ray(worldPosition, direction), worldVelocity.magnitude * step, .125f, northLimit);
+                worldPosition += direction * travel;
+                fadeRemaining -= step;
+                var tint = sprite.color;
+                tint.a = fadeRemaining / fadeDuration;
+                sprite.color = tint;
+                Show();
+                if (fadeRemaining <= 0) Destroy(gameObject);
+                return;
+            }
+            float dt = Mathf.Min(deltaTime, Mathf.Max(0, life));
+            if (HomingDegreesPerSecond > 0 && game.Hero && game.Hero.Hp > 0)
+            {
+                Vector3 desired = CombatBody.For(game.Hero).Center - worldPosition;
+                desired.y = 0;
+                if (desired.sqrMagnitude > .0001f)
+                    worldVelocity = Vector3.RotateTowards(worldVelocity, desired.normalized * worldVelocity.magnitude,
+                        HomingDegreesPerSecond * Mathf.Deg2Rad * dt, 0);
+                velocity = ProjectileSpace.Ground(worldVelocity);
+            }
             Vector3 next = worldPosition + worldVelocity * dt;
             // 프레임 사이 전체 경로를 검사하므로 빠른 탄환도 몸통/얇은 벽을 건너뛰지 않습니다.
             if (ProjectileSpace.Sweep(game, worldPosition, next, hostile, hostile ? .125f : .05f,
-                out var impact, out var enemy, out bool hunter))
+                out var impact, out var enemy, out bool hunter, northLimit, EnemyHitFilter))
             {
                 worldPosition = impact; Show();
                 SkillEffects.WorldImpact(impact, hostile ? Ink.Red : Ink.Gold);
                 if (hunter) game.Hero.Hurt(damage, crowdControl);
-                else if (enemy) game.Hero.Hit(enemy, damage, stage, attackId);
+                else if (enemy)
+                {
+                    if (hostile) enemy.TakeEnvironmentDamage(damage);
+                    else game.Hero.Hit(enemy, damage, stage, attackId);
+                }
                 Destroy(gameObject); return;
             }
             worldPosition = next; Show();
-            life -= Time.deltaTime;
+            life -= deltaTime;
             if (life <= 0) Destroy(gameObject);
         }
 
@@ -504,6 +555,8 @@ namespace WesternLemegeton
         void Show()
         {
             transform.position = ProjectileSpace.Ground(worldPosition);
+            var feather = GetComponentInChildren<JasperFeatherTarget>();
+            if (feather) feather.Sync();
             if (card) card.RenderOffset = Vector3.up * worldPosition.y;
             // 탄환 그림도 화면에 투영된 실제 비행 방향으로 회전합니다.
             var rotation = Quaternion.Euler(PaperWorld.Pitch, 0, 0);

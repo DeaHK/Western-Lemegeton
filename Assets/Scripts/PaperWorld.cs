@@ -9,7 +9,11 @@ namespace WesternLemegeton
     public class PaperWorld:MonoBehaviour
     {
         public const int LogicLayer=30;
-        public const float Pitch=47;
+        public const float DefaultPitch = 47f, DefaultDistance = 26f;
+        // ExecuteAlways로 동작하는 카드가 플레이 종료 후 마지막 방의 각도를 쓰지 않게 한다.
+        static float cameraPitch = DefaultPitch;
+        public static float Pitch => Application.isPlaying ? cameraPitch : DefaultPitch;
+        static float cameraDistance = DefaultDistance;
         public static Vector3 Point(Vector2 p,float height=0)=>new Vector3(p.x,height,p.y);
         public static void Attach(SpriteRenderer source,bool flat)
         {
@@ -26,14 +30,26 @@ namespace WesternLemegeton
         {var p=camera.WorldToScreenPoint(Point(logical,height));return new Vector2(p.x/UnityEngine.Screen.width*1280,(1-p.y/UnityEngine.Screen.height)*720);}
         public static void Configure(Camera camera)
         {
-            camera.orthographic=false;camera.fieldOfView=38;camera.nearClipPlane=.1f;camera.farClipPlane=130;
+            camera.orthographic=false;camera.nearClipPlane=.1f;
             camera.rect=new Rect(0,0,1,1);camera.cullingMask=~(1<<LogicLayer);
-            camera.backgroundColor=new Color(.08f,.065f,.10f);camera.transform.rotation=Quaternion.Euler(Pitch,0,0);
+            camera.backgroundColor=new Color(.08f,.065f,.10f);
+            ApplyCameraView(camera, DefaultPitch, DefaultDistance, 38f);
+        }
+        // 캐릭터의 표시 각도와 컷신의 카메라 위치도 현재 구도를 기준으로 계산한다.
+        internal static void ApplyCameraView(Camera camera, float pitch, float distance, float fov)
+        {
+            cameraPitch = Mathf.Clamp(pitch, 1f, 89f);
+            cameraDistance = Mathf.Max(.1f, distance);
+            // 거리를 크게 지정해도 방이 원거리 절단면 너머로 사라지지 않도록 한다.
+            camera.farClipPlane = Mathf.Max(130f, cameraDistance + 50f);
+            camera.fieldOfView = Mathf.Clamp(fov, 1f, 179f);
+            camera.transform.rotation = Quaternion.Euler(cameraPitch, 0f, 0f);
         }
         public static Vector3 CameraPosition(Vector2 focus)
         {
-            var angle=Quaternion.Euler(Pitch,0,0);
-            return Point(focus,1.5f)-angle*Vector3.forward*26;
+            var angle = Quaternion.Euler(Pitch, 0f, 0f);
+            float distance = Application.isPlaying ? cameraDistance : DefaultDistance;
+            return Point(focus, 1.5f) - angle * Vector3.forward * distance;
         }
     }
     

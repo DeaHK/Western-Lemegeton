@@ -30,6 +30,7 @@ namespace WesternLemegeton
             public Enemy Prefab;
             public Sprite Portrait;
             public string DisplayName;
+            [System.NonSerialized] internal bool StartJasperInPhaseTwo;
         }
         [Header("보스 시험실 추가 등록")]
         [SerializeField] TrialBossEntry[] additionalTrialBosses = System.Array.Empty<TrialBossEntry>();
@@ -79,8 +80,12 @@ namespace WesternLemegeton
 
         void PrepareTrialGate()
         {
-            if (trialGate) return;
             var point = Rules.OutsideCover(Scene.Hirva.Placement(new Vector2(-11.8f,0)));
+            if (trialGate)
+            {
+                trialGate.transform.position = point;
+                return;
+            }
             trialGate = new GameObject("West Gate - Boss Trials");
             trialGate.transform.position = point;
             trialGate.transform.SetParent(Scene.Hirva.transform,true);
@@ -132,6 +137,15 @@ namespace WesternLemegeton
                 if (prefab && (prefab.Kind==3 || prefab.GetComponent<LoganBossAttack>()))
                     RegisterTrialBoss(new TrialBossEntry { Prefab=prefab });
             foreach (var entry in additionalTrialBosses) RegisterTrialBoss(entry);
+            // 최종 등록된 이름과 초상화를 사용하고, 같은 제스퍼의 두 시작 방식을 나란히 표시한다.
+            for (int i = trialBosses.Count - 1; i >= 0; i--)
+            {
+                var entry = trialBosses[i];
+                if (!(entry.Prefab is JasperEnemy)) continue;
+                entry.DisplayName += " (2페이즈)";
+                entry.StartJasperInPhaseTwo = true;
+                trialBosses.Insert(i + 1, entry);
+            }
             selection = Mathf.Clamp(selection,0,trialBosses.Count-1);
             var root = trialRoot.transform;
             DrawGate(root,NorthGate,Ink.Gold);
@@ -193,8 +207,8 @@ namespace WesternLemegeton
         internal void StartTrialBattle()
         {
             ChangeTrialRoom(TrialRoom.Arena);
-            var prefab = trialBosses[selection].Prefab;
-            trialBoss = Instantiate(prefab, (Vector3)(TrialCenter + Vector2.up*2), Quaternion.identity);
+            var entry = trialBosses[selection];
+            trialBoss = Instantiate(entry.Prefab, (Vector3)(TrialCenter + Vector2.up*2), Quaternion.identity);
             Enemies.Add(trialBoss);
             if (!trialAudio) trialAudio = gameObject.AddComponent<BossTrialAudio>();
             trialAudio.MusicVolume=trialMusicVolume;
@@ -205,6 +219,7 @@ namespace WesternLemegeton
                 SetSanctuaryDusk(0);
                 paladin.Begin(this,trialAudio);
             }
+            else if (entry.StartJasperInPhaseTwo && trialBoss is JasperEnemy jasper) jasper.InitInPhaseTwo(0);
             else trialBoss.Init(3,0);
             Tell(TrialBossName + " · 전투 시작");
         }
@@ -216,6 +231,7 @@ namespace WesternLemegeton
 
         internal void EndTrialBattle()
         {
+            FadeHostileBullets();
             trialComplete = true;
             State = RunState.Exit;
             if (trialAudio) trialAudio.StopMusic();

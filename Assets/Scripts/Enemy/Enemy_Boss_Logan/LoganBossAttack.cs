@@ -34,11 +34,17 @@ namespace WesternLemegeton
             [Min(0)] public float SweepCyclesPerSecond = 1;
             public BarrageSettings() { Duration = 3; ShotInterval = .1f; }
         }
+        [Header("Attack timing")]
+        [Min(0)] public float BasicAttackCooldown = 1f;
+        [Min(0)] public float SkillCooldown = 2f;
+        [Range(0, 30)] public float MachineGunSpread = 4f;
+        float basicRemaining, skillRemaining;
+
         public bool EnableMachineGun = true;
         public bool EnableBarrage = true;
         public GunSettings MachineGun = new GunSettings();
         public BarrageSettings Barrage = new BarrageSettings();
-        [Tooltip("채찍 시작 거리 및 총 난사 도약/샷건 휘두르기의 근접 경계")]
+        [Tooltip("채찍 시작 거리 및 총 난사 도약의 근접 경계")]
         [Min(0)] public float WhipRange = 3;
         [Min(.01f)] public float BodyRadius = .5f;
         [Min(.01f)] public float TransitionSeconds = 5;
@@ -60,7 +66,7 @@ namespace WesternLemegeton
         float recoveryRemaining;
         public float RecoveryRemaining => recoveryRemaining;
         GunSettings Settings => ActivePattern == Pattern.Barrage ? Barrage : MachineGun;
-        public override bool Telegraphing => Action == ActionState.Aim || Action == ActionState.Leap || Action == ActionState.Windup || Action == ActionState.Swing;
+        public override bool Telegraphing => Action == ActionState.Aim || Action == ActionState.Leap || Action == ActionState.Windup;
         public override float AttackPower => Phase == 2 ? Mathf.Max(EnableShotgun ? Shotgun.Damage : 0, EnableWhip ? Whip.Damage : 0, EnableDynamite ? Dynamite.Damage : 0) : Mathf.Max(EnableMachineGun ? MachineGun.Damage : 0, EnableBarrage ? Barrage.Damage : 0);
         public override float AttackRange => Phase == 2 ? Shotgun.TriggerRange : Mathf.Max(EnableMachineGun ? MachineGun.TriggerRange : 0, EnableBarrage ? Barrage.TriggerRange : 0);
 
@@ -71,11 +77,11 @@ namespace WesternLemegeton
         {
             if (owner) owner.Damaged -= OnDamaged;
             Cancel(); owner = enemy;
-            Phase = 1; barrageCooldown = 0;
+            Phase = 1; barrageCooldown = basicRemaining = skillRemaining = 0;
             whipCooldown = dynamiteCooldown = 0;
             owner.Damaged += OnDamaged;
         }
-        bool BarrageReady(Dungeon game) => EnableBarrage && barrageCooldown <= 0 &&
+        bool BarrageReady(Dungeon game) => EnableBarrage && skillRemaining <= 0 && barrageCooldown <= 0 &&
             Vector2.Distance(transform.position, game.Pos) <= Barrage.TriggerRange;
 
         // 외부 애니메이션/패턴 제어에서도 같은 신호 진입점을 사용할 수 있습니다.
@@ -87,7 +93,7 @@ namespace WesternLemegeton
             if (!owner || owner.Dead || !game || !game.Running || Phase != 1 || transitioning) return false;
             if (dodging) return false;
             if (pattern == Pattern.Barrage && !BarrageReady(game)) return false;
-            if (pattern == Pattern.MachineGun && (!EnableMachineGun || BarrageReady(game) ||
+            if (pattern == Pattern.MachineGun && (!EnableMachineGun || basicRemaining > 0 || BarrageReady(game) ||
                 Vector2.Distance(transform.position, game.Pos) > MachineGun.TriggerRange)) return false;
             if (ActivePattern != Pattern.None)
             {
@@ -108,22 +114,23 @@ namespace WesternLemegeton
         {
             if (!game.Running || !owner || owner.Dead) return true;
             if (Phase == 1 && owner.Hp <= PhaseTwoHealth) { StartTransition(game); return true; }
+            TickWhipGrab(game, Mathf.Max(0, dt));
             if (TickDynamiteDodge(game, Mathf.Max(0,dt))) return true;
+            dt = Mathf.Max(0, dt);
+            barrageCooldown = Mathf.Max(0, barrageCooldown - dt);
+            whipCooldown = Mathf.Max(0, whipCooldown - dt);
+            dynamiteCooldown = Mathf.Max(0, dynamiteCooldown - dt);
+            basicRemaining = Mathf.Max(0, basicRemaining - dt);
+            skillRemaining = Mathf.Max(0, skillRemaining - dt);
             if (Action == ActionState.Recovery)
             {
-                dt = Mathf.Max(0,dt);
-                barrageCooldown = Mathf.Max(0,barrageCooldown-dt);
-                whipCooldown = Mathf.Max(0,whipCooldown-dt);
-                dynamiteCooldown = Mathf.Max(0,dynamiteCooldown-dt);
                 bool enabled = ActivePattern == Pattern.MachineGun ? EnableMachineGun :
                     ActivePattern == Pattern.Barrage ? EnableBarrage : EnabledPhaseTwo(ActivePattern);
                 recoveryRemaining = Mathf.Max(0,recoveryRemaining-dt);
                 if (!enabled || recoveryRemaining <= 0) CancelAttack(false);
                 return true;
             }
-            if (Phase == 2) return TickPhaseTwo(game, speedMultiplier, Mathf.Max(0, dt));
-            dt = Mathf.Max(0, dt);
-            barrageCooldown = Mathf.Max(0, barrageCooldown - dt);
+            if (Phase == 2) return TickPhaseTwo(game, dt);
             if ((ActivePattern == Pattern.MachineGun && !EnableMachineGun) || (ActivePattern == Pattern.Barrage && !EnableBarrage)) CancelAttack();
             if (ActivePattern == Pattern.MachineGun && Action == ActionState.Aim && BarrageReady(game) && SignalBarrage())
                 return Action == ActionState.Leap;
@@ -157,22 +164,24 @@ namespace WesternLemegeton
                 owner.SetMeleeWarning(false, 0);
                 if (elapsed >= Settings.AimSeconds)
                 { Action = ActionState.Fire; elapsed = nextShot = 0; owner.SetMeleeWarning(false, 0); }
-                return Action == ActionState.Fire;
+                return Action == ActionState.Fire && ActivePattern == Pattern.Barrage;
             }
             if (Action == ActionState.Fire)
             {
                 elapsed += dt;
+                bool machineGun = ActivePattern == Pattern.MachineGun;
+                if (machineGun) LockedAim = CombatBody.For(game.Hero).Center;
                 float duration = Mathf.Max(.01f, Settings.Duration);
                 // 각 탄환의 예정 시각으로 각도를 계산해 프레임 속도에 관계없이 동일한 궤적을 만듭니다.
                 while (nextShot < duration && nextShot <= elapsed)
                 {
                     float angle = ActivePattern == Pattern.Barrage ?
-                        Mathf.Sin(nextShot * Mathf.PI * 2 * Barrage.SweepCyclesPerSecond) * Barrage.SweepAngle * .5f : 0;
+                        Mathf.Sin(nextShot * Mathf.PI * 2 * Barrage.SweepCyclesPerSecond) * Barrage.SweepAngle * .5f : Random.Range(-MachineGunSpread, MachineGunSpread) * .5f;
                     FireGunBullet(LockedAim, Settings.BulletSpeed, angle, Settings.Damage, Settings.BulletLifetime, Settings.CrowdControl);
                     nextShot += Mathf.Max(.01f, Settings.ShotInterval);
                 }
                 if (elapsed >= duration) BeginRecovery();
-                return true;
+                return !machineGun;
             }
             return false;
         }
@@ -273,8 +282,10 @@ namespace WesternLemegeton
                 ActivePattern == Pattern.Barrage ? Barrage.RecoverySeconds :
                 ActivePattern == Pattern.Shotgun ? Shotgun.RecoverySeconds :
                 ActivePattern == Pattern.Whip ? Whip.RecoverySeconds : Dynamite.RecoverySeconds;
+            if (ActivePattern == Pattern.MachineGun || ActivePattern == Pattern.Shotgun) basicRemaining = BasicAttackCooldown;
+            else skillRemaining = SkillCooldown;
             StartPatternCooldown();
-            RestoreWhipMovement(); SetHeight(0);
+            SetHeight(0);
             if(owner) owner.SetMeleeWarning(false,0);
             recoveryRemaining=Mathf.Max(0,seconds);
             Action=ActionState.Recovery;
@@ -284,13 +295,12 @@ namespace WesternLemegeton
         {
             if (gunRange) gunRange.enabled = false;
             CancelDodge();
-            RestoreWhipMovement();
             if(startCooldown && Action!=ActionState.Recovery) StartPatternCooldown();
             recoveryRemaining=0;
             ActivePattern=Pattern.None; Action=ActionState.Chase; elapsed=0;
             SetHeight(0); if(owner) owner.SetMeleeWarning(false,0);
         }
-        public override void Cancel() { EndTransition(false); CancelAttack(); }
+        public override void Cancel() { grabRemaining = 0; EndTransition(false); CancelAttack(); }
         void OnDisable() { Cancel(); }
         void OnDestroy() { if(owner) owner.Damaged-=OnDamaged; if(gunRangeMaterial) Destroy(gunRangeMaterial); }
     }

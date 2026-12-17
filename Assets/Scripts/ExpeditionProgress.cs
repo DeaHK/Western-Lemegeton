@@ -17,11 +17,12 @@ namespace WesternLemegeton
   public const int MapCount=6,SegmentCount=5;
   readonly bool[] visited=new bool[6],cleared=new bool[6];readonly int[] waves=new int[6];
   public StageLayout GeneratedLayout {get;private set;}
-  public ExplorationRoomKind KindAt(int room)
+  public ExplorationRoomKind KindAt(int room) => KindAt(GeneratedLayout, Segment, room);
+  internal static ExplorationRoomKind KindAt(StageLayout layout, int segment, int room)
   {
-   if(GeneratedLayout==null)return RoomGraph.Kind(room);
-   var role=GeneratedLayout.Rooms[room].Role;
-   if(Segment==0 && room==GeneratedLayout.EntryIndex && role==RoomRole.Entry)return ExplorationRoomKind.Combat;
+   if(layout==null)return RoomGraph.Kind(room);
+   var role=layout.Rooms[room].Role;
+   if(segment==0 && room==layout.EntryIndex && role==RoomRole.Entry)return ExplorationRoomKind.Combat;
    return role==RoomRole.Combat||role==RoomRole.Boss?ExplorationRoomKind.Combat:
     role==RoomRole.Sigil?ExplorationRoomKind.Sigil:
     role==RoomRole.Shop||role==RoomRole.CardMerchant?ExplorationRoomKind.DevilCards:ExplorationRoomKind.Entry;
@@ -40,7 +41,10 @@ namespace WesternLemegeton
   public bool Visited(int room)=>room>=0&&room<6&&visited[room];public bool Cleared(int room)=>room>=0&&room<6&&cleared[room];
   public int WavesAt(int room)=>KindAt(room)==ExplorationRoomKind.Combat?2+(int)(((uint)Seed+(uint)(Segment*11+room*7))%2):0;
   public int WaveCount=>WavesAt(Map);
-  public bool FinalBossWave=>GeneratedLayout!=null?GeneratedLayout.StageType==StageType.Boss&&GeneratedLayout.Rooms[Map].Role==RoomRole.Boss&&Wave==WaveCount-1:Segment==4&&Map==5&&Wave==WaveCount-1;
+  internal static bool IsBossRoomAt(StageLayout layout, int segment, int room) =>
+   layout != null ? layout.Rooms[room].Role == RoomRole.Boss : segment == SegmentCount - 1 && room == MapCount - 1;
+  public bool FinalBossWave => IsBossRoomAt(GeneratedLayout, Segment, Map) &&
+   (GeneratedLayout == null || GeneratedLayout.StageType == StageType.Boss) && Wave == WaveCount - 1;
   public bool CanLeave=>MapComplete||KindAt(Map)!=ExplorationRoomKind.Combat;
   void ResetRooms(){System.Array.Clear(visited,0,6);System.Array.Clear(cleared,0,6);System.Array.Clear(waves,0,6);Map=0;visited[0]=true;}
   public void Reset(int seed){GeneratedLayout=null;Seed=seed;Segment=0;ResetRooms();}

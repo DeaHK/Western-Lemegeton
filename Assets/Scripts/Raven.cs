@@ -60,19 +60,30 @@ namespace WesternLemegeton
   void Awake(){if(!art)art=CombatArt.Actor(transform,"Raven",1.1f);}
   public void ResetForRun(){Cooldown=LinkCooldown=attack=0;offerId=-1;ComboDashStarts=ComboEffects=LastComboHits=0;ResetAt(Vector2.zero);}
   public void ResetAt(Vector2 p){transform.position=p+new Vector2(-1,1);Active=LinkWindow=linkTime=ComboFlash=0;returning=false;marked=linkTarget=null;Status="동행";comboPhase=0;comboTarget=null;comboQueue.Clear();comboVictims.Clear();CurrentState=RavenState.Idle;}
-  public void Mark(Enemy e){marked=e;}
+  Enemy RavenNearest(Vector2 point, float radius)
+  {
+   Enemy best=null;
+   foreach(var e in Dungeon.I.Enemies)
+   {
+    if(!e || e.Dead || e.ExcludeFromRavenTarget || !e.gameObject.activeInHierarchy)continue;
+    float distance=Vector2.Distance(point,e.transform.position);
+    if(distance<radius){radius=distance;best=e;}
+   }
+   return best;
+  }
+  public void Mark(Enemy e){marked=e && !e.ExcludeFromRavenTarget ? e : null;}
   public void Command(){if(Cooldown>0||!Dungeon.I.Running||Dungeon.I.IsTown)return;Active=Dungeon.I.PassiveStats.Evaluate("CrowDuration",60);Cooldown=10;attack=0;Ink.Ring(transform.position,1.1f,Ink.Cyan);}
   public void OfferLink(Enemy e,long id)
   {
    if(LinkCooldown>0||Linking)return;var g=Dungeon.I;
-   if(!e||e.Dead)e=g.Nearest(g.Pos,7);if(!e||Vector2.Distance(e.transform.position,g.Pos)>7)return;
+   if(!e||e.Dead||e.ExcludeFromRavenTarget)e=RavenNearest(g.Pos,7);if(!e||Vector2.Distance(e.transform.position,g.Pos)>7)return;
    if(id!=offerId||!linkTarget||linkTarget.Dead||e.AttackPower>linkTarget.AttackPower)linkTarget=e;
    offerId=id;LinkWindow=6;
   }
   public bool TryLink()
   {
    var g=Dungeon.I;if(!g.Running||g.IsTown||LinkWindow<=0||LinkCooldown>0||Linking||ComboBusy||comboQueue.Count>0)return false;
-   if(!linkTarget||linkTarget.Dead||Vector2.Distance(linkTarget.transform.position,g.Pos)>7)linkTarget=g.Nearest(g.Pos,7);
+   if(!linkTarget||linkTarget.Dead||linkTarget.ExcludeFromRavenTarget||Vector2.Distance(linkTarget.transform.position,g.Pos)>7)linkTarget=RavenNearest(g.Pos,7);
    if(!linkTarget)return false;
    linkTime=.6f;LinkWindow=0;Status="연계 공격";return true;
   }
@@ -84,7 +95,7 @@ namespace WesternLemegeton
    comboQueue.Enqueue(original);
    if(!ComboBusy&&!Linking)BeginCombo();
   }
-  bool ValidComboTarget(Enemy e)=>e&&!e.Dead&&!comboVictims.Contains(e.GetInstanceID())&&Vector2.Distance(e.transform.position,Dungeon.I.Pos)<=ActivityRadius;
+  bool ValidComboTarget(Enemy e)=>e&&!e.Dead&&!e.ExcludeFromRavenTarget&&!comboVictims.Contains(e.GetInstanceID())&&Vector2.Distance(e.transform.position,Dungeon.I.Pos)<=ActivityRadius;
   Enemy Replacement(Vector2 origin)
   {
    Enemy best=null;float distance=float.MaxValue;
@@ -147,7 +158,7 @@ namespace WesternLemegeton
    CombatArt.Pose(art,"Raven",1.1f);
    Vector2 follow=g.Pos+new Vector2(-.95f,1.15f+Mathf.Sin(Time.time*3)*.15f),goal=follow;Enemy target=null;
    float searchRadius = g.PassiveStats.Evaluate(WesternPassiveStatKeys.RavenRange, ActivityRadius);
-   if(Active>0&&!returning){target=marked&&!marked.Dead&&Vector2.Distance(marked.transform.position,g.Pos)<searchRadius?marked:g.Nearest(g.Pos,searchRadius);if(target){goal=target.transform.position;Status="공격";}else Status="탐색";}
+   if(Active>0&&!returning){target=marked&&!marked.Dead&&!marked.ExcludeFromRavenTarget&&Vector2.Distance(marked.transform.position,g.Pos)<searchRadius?marked:RavenNearest(g.Pos,searchRadius);if(target){goal=target.transform.position;Status="공격";}else Status="탐색";}
    else Status=returning?"복귀":Vector2.Distance(transform.position,follow)>1?"추적":"동행";
    if(returning&&Vector2.Distance(transform.position,follow)<.3f){returning=false;Status="동행";}
    if(Vector2.Distance(transform.position,g.Pos)>9){Ink.Burst(transform.position,Ink.Cyan,4);transform.position=follow;target=null;goal=follow;Status="복귀";}
@@ -161,6 +172,7 @@ namespace WesternLemegeton
   void DealDamage(Enemy enemy,float damage,StigmaAttackKind kind)
   {
    var g=Dungeon.I;
+   if (enemy.HandlesDirectHit(StigmaOwner.Raven, false, 0)) return;
    g.Stigmas.Combat.Hit(enemy,StigmaOwner.Raven,kind,EvaluateRavenDamage(damage));
   }
   // Evaluate the owner's common attack modifiers once before routing the hit.

@@ -7,6 +7,7 @@ namespace WesternLemegeton
 {
     public enum RunState { Title, Town, Combat, Reward, Exit, Paused, Dead, Victory, Route, WaveBreak, SigilChoice, CardChoice, Cinematic, Dialogue }
 
+    [RequireComponent(typeof(RoomScaleSettings), typeof(VisionManager))]
     public partial class Dungeon : MonoBehaviour
     {
         #region Fields and state by responsibility
@@ -14,6 +15,7 @@ namespace WesternLemegeton
         // Singleton / Scene / Runtime references
         public static Dungeon I;
         public GameSceneBindings Scene;
+        internal RoomScaleSettings RoomScales { get; private set; }
         public Player Hero;
         public Raven Crow;
         public TownNpcDialogueController NpcDialogue { get; private set; }
@@ -28,10 +30,11 @@ namespace WesternLemegeton
         public readonly List<Enemy> Enemies = new List<Enemy>();
         readonly List<Enemy> pendingEnemies = new List<Enemy>();
         // 피격 처리의 foreach 도중에도 안전하게 생성된 적/밧줄을 등록합니다.
-        public void QueueEnemy(Enemy enemy)
+        public void QueueEnemy(Enemy enemy, bool suppressLoot = false)
         {
             if (!enemy || Enemies.Contains(enemy) || pendingEnemies.Contains(enemy)) return;
-            if (!enemy.AuxiliaryTarget) enemy.Dying += RollMonsterSeal;
+            enemy.SuppressLoot = suppressLoot;
+            if (!enemy.SuppressLoot && !enemy.AuxiliaryTarget) enemy.Dying += RollMonsterSeal;
             pendingEnemies.Add(enemy);
         }
         Transform actors;
@@ -94,7 +97,7 @@ namespace WesternLemegeton
 
         // Camera
         public Camera Cam;
-        Vector3 cameraVelocity;
+        VisionManager vision;
 
         // Audio / Cinematic
         AudioSource sound;
@@ -118,6 +121,7 @@ namespace WesternLemegeton
         private void Awake()
         {
             I = this;
+            RoomScales = GetComponent<RoomScaleSettings>();
             if (!Scene) throw new System.InvalidOperationException("GameSceneBindings is required. Open the authored Main scene.");
             Stigmas = GetComponent<StigmaManager>();
             if (!Stigmas) throw new System.InvalidOperationException("Game_Systems requires StigmaManager and its database.");
@@ -159,6 +163,7 @@ namespace WesternLemegeton
             Crow = Scene.Raven;
             Cam = Scene.GameCamera;
             PaperWorld.Configure(Cam);
+            vision = VisionManager.ForCamera(Cam);
         }
 
         #endregion
@@ -226,7 +231,7 @@ namespace WesternLemegeton
 
             // Cleanup must precede the empty-list check, including the final boss wave.
             RemoveDefeatedEnemies();
-            if (State == RunState.Combat && Enemies.Count == 0)
+            if (State == RunState.Combat && Enemies.TrueForAll(enemy => enemy.AuxiliaryTarget))
             {
                 ClearTransient(keepHostileBullets: true);
                 if (!Progress.CompleteWave())
@@ -316,6 +321,7 @@ namespace WesternLemegeton
         {
             ClearEnvironment();
             IsTown = true;
+            RoomScales.ApplyNormal(Scene.Hirva);
             Scene.Hirva.gameObject.SetActive(true);
             var l = Scene.Hirva.Capture();
             ApplyFootprints(l, Scene.Hirva.Center);
@@ -341,7 +347,12 @@ namespace WesternLemegeton
             ClearEnvironment();
             IsTown = false;
             Rooms = new ExplorationRoom[Scene.Rooms.Length];
-            for (int i = 0; i < Rooms.Length; i++) Rooms[i] = Scene.Rooms[i].Bind();
+            for (int i = 0; i < Rooms.Length; i++)
+            {
+                var room = Scene.Rooms[i];
+                RoomScales.ApplyStageRoom(room, null, Progress.Segment);
+                Rooms[i] = room.Bind();
+            }
         }
 
         /// <summary>Installs validated generated room instances, retaining the existing progress object and activation pipeline.</summary>
@@ -612,12 +623,17 @@ namespace WesternLemegeton
         public bool CanDebugSpawnEnemy => Hero && Hero.Hp > 0 &&
             (State == RunState.Combat || State == RunState.WaveBreak || State == RunState.Exit);
 
-        public bool TryDebugSpawnEnemy(int prefabIndex, out string message)
+        public bool TryDebugSpawnEnemy(int prefabIndex, out string message, bool startJasperInPhaseTwo = false)
         {
             if (!CanDebugSpawnEnemy) { message = "던전 전투 방에서 소환할 수 있습니다."; return false; }
             if (!Scene || Scene.EnemyPrefabs == null || prefabIndex < 0 || prefabIndex >= Scene.EnemyPrefabs.Length || !Scene.EnemyPrefabs[prefabIndex])
             { message = "Game Scene Bindings의 몬스터 프리팹 연결을 확인하세요."; return false; }
             Enemy prefab = Scene.EnemyPrefabs[prefabIndex];
+            if (startJasperInPhaseTwo && !(prefab is JasperEnemy))
+            {
+                message = "2페이즈로 소환하려면 제스퍼를 선택하세요.";
+                return false;
+            }
             // 슬롯 번호와 몬스터 Kind는 별개입니다. 목록 뒤에 추가한 전용 몬스터도 원래 종류로 초기화합니다.
             Vector2 at = Vector2.zero;
             bool found = false;
@@ -631,11 +647,14 @@ namespace WesternLemegeton
                 }
             if (!found) { message = "헌터 주변에 장애물·다른 적과 겹치지 않는 소환 공간이 없습니다."; return false; }
             var enemy = Instantiate(prefab, at, Quaternion.identity, actors ? actors : Scene.EnemyContainer);
-            enemy.Init(prefab.Kind, Room);
+            if (startJasperInPhaseTwo && enemy is JasperEnemy jasper) jasper.InitInPhaseTwo(Room);
+            else enemy.Init(prefab.Kind, Room);
             Enemies.Add(enemy);
             enemy.Dying += RollMonsterSeal;
             Ink.Ring(at,.9f,Ink.Gold,.6f);
-            message = prefab.name + " 소환 완료. 창을 닫으면 몬스터가 행동합니다.";
+            string displayName = prefab.name;
+            if (prefab is JasperEnemy) displayName += startJasperInPhaseTwo ? " (2페이즈)" : " (1페이즈)";
+            message = displayName + " 소환 완료. 창을 닫으면 몬스터가 행동합니다.";
             return true;
         }
 #endif
@@ -724,6 +743,7 @@ namespace WesternLemegeton
 
         private void CompleteCombatRoom()
         {
+            FadeHostileBullets();
             Hero.Hp = Mathf.Min(Hero.MaxHealth, Hero.Hp + 18);
             State = RunState.Exit;
             Tell(Progress.SegmentComplete ? (UsesGeneratedStage ? "여섯 방 정리 완료 · 출구 표식에서 F 키" : "여섯 방 정리 완료 · 출구방의 동쪽 문에서 F 키") : "전투방 정리 완료 · 열린 문으로 다음 방을 탐험하세요");
@@ -813,12 +833,22 @@ namespace WesternLemegeton
 
         #region Camera
 
+        bool InStageBossRoom => !IsTown && !InPractice && !InBossTrial &&
+            ExpeditionProgress.IsBossRoomAt(Progress.GeneratedLayout, Progress.Segment, MapIndex);
+
+        VisionManager.RoomType CameraRoom()
+        {
+            if (InsideHouse || InPractice || InTrialGallery) return VisionManager.RoomType.NonCombat;
+            if (InBossTrial || InStageBossRoom) return VisionManager.RoomType.Boss;
+            if (IsTown) return VisionManager.RoomType.Town;
+            return CurrentKind == ExplorationRoomKind.Combat
+                ? VisionManager.RoomType.Combat : VisionManager.RoomType.NonCombat;
+        }
+
         private void ResetCamera()
         {
             Cam.orthographic = InJudicatorArena;
-            if (InJudicatorArena) Cam.orthographicSize = SanctuaryCameraSize();
-            Cam.transform.position = PaperWorld.CameraPosition(FollowFocus());
-            cameraVelocity = Vector3.zero;
+            UpdateFollowCamera(entering: true);
         }
 
         private void LateUpdate()
@@ -830,31 +860,30 @@ namespace WesternLemegeton
                 Cinematics.ApplyCamera();
                 return;
             }
-            UpdateFollowCamera();
+            if (State != RunState.Cinematic) UpdateFollowCamera();
         }
 
-        private void UpdateFollowCamera()
+        private void UpdateFollowCamera(bool entering = false)
         {
-            if (InJudicatorArena)
-                Cam.orthographicSize = Mathf.MoveTowards(Cam.orthographicSize, SanctuaryCameraSize(), 18 * Time.unscaledDeltaTime);
-            else Cam.fieldOfView = Cam.aspect < 1.5f ? 48 : 38;
-            Vector2 focus = FollowFocus();
-            Cam.transform.position = Vector3.SmoothDamp(Cam.transform.position, PaperWorld.CameraPosition(focus), ref cameraVelocity, .24f, Mathf.Infinity, Time.unscaledDeltaTime);
-        }
-
-        Vector2 FollowFocus()
-        {
+            float deltaTime = entering ? 0f : Time.unscaledDeltaTime;
+            Vector2? focusOverride = null;
             if (InJudicatorArena)
             {
-                if (trialBoss is PaladinEncounter paladin && paladin.FramingSlam) return RoomCenter + LocalPos * .5f;
-                if (Judicator && Judicator.ShowingSummon) return (Pos+Judicator.SummonPosition)*.5f+Vector2.up;
-                if (Judicator && Judicator.IslandRadius>0) return RoomCenter+Vector2.up*.9f;
-                if (EchoBarrier) return RoomCenter + Vector2.up*1.2f + LocalPos*(.55f*(1-EchoBarrier.Closure));
-                return RoomCenter + Vector2.up*2 + Vector2.Scale(LocalPos,new Vector2(.65f,.55f));
+                float size = SanctuaryCameraSize();
+                Cam.orthographicSize = entering ? size : Mathf.MoveTowards(Cam.orthographicSize, size, 18 * deltaTime);
+                focusOverride = SanctuaryFocus();
             }
-            float horizontalLimit = InTrainingRoom ? TrainingHalfWidth - 6 : 6;
-            return RoomCenter + new Vector2(Mathf.Clamp(LocalPos.x * (IsTown ? .42f : .7f), -horizontalLimit, horizontalLimit),
-                Mathf.Clamp(LocalPos.y * .45f, -2.5f, 2.5f));
+            vision.ApplyRoomView(CameraRoom(), RoomCenter, Pos, deltaTime, entering, focusOverride);
+        }
+
+        // 직교 투영 경기장에서는 보스 패턴에 맞춰 주시점을 따로 지정한다.
+        Vector2 SanctuaryFocus()
+        {
+            if (trialBoss is PaladinEncounter paladin && paladin.FramingSlam) return RoomCenter + LocalPos * .5f;
+            if (Judicator && Judicator.ShowingSummon) return (Pos+Judicator.SummonPosition)*.5f+Vector2.up;
+            if (Judicator && Judicator.IslandRadius>0) return RoomCenter+Vector2.up*.9f;
+            if (EchoBarrier) return RoomCenter + Vector2.up*1.2f + LocalPos*(.55f*(1-EchoBarrier.Closure));
+            return RoomCenter + Vector2.up*2 + Vector2.Scale(LocalPos,new Vector2(.65f,.55f));
         }
 
         float SanctuaryCameraSize()
@@ -906,6 +935,12 @@ namespace WesternLemegeton
         #endregion
 
         #region Utility / Query
+
+        static void FadeHostileBullets()
+        {
+            foreach (var bullet in FindObjectsByType<Bullet>(FindObjectsSortMode.None))
+                bullet.FadeOnRoomClear();
+        }
 
         internal void ClearTransient(bool keepHostileBullets = false)
         {

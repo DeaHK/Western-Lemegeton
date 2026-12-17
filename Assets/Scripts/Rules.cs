@@ -11,17 +11,15 @@ namespace WesternLemegeton
             get
             {
                 var game = Dungeon.I;
-                // Trial rooms are built in world units; authored rooms inherit their prefab scale.
+                // 일반 방의 이동 경계는 배치 배율로 계산합니다.
                 if (game && game.InJudicatorArena) return PaladinArea.ArenaHalfSize;
                 if (game && game.InTrialGallery) return new Vector2(game.TrainingHalfWidth, 9);
                 if (game && game.InBossTrial) return new Vector2(15, 9);
                 if (game && game.InsideHouse) return new Vector2(6, 4) * Dungeon.HouseInteriorScale;
-                Transform root = null;
-                if (game)
-                    root = game.InPractice ? game.PracticeRoom.transform :
-                        game.IsTown ? (game.Scene && game.Scene.Hirva ? game.Scene.Hirva.transform : null) : game.CurrentRoom?.Layout.Root;
-                var scale = root ? root.lossyScale : Vector3.one;
-                return new Vector2(15 * Mathf.Abs(scale.x), 9 * Mathf.Abs(scale.z));
+                if (!game) return new Vector2(15, 9);
+                RoomAuthoring room = game.InPractice ? game.PracticeRoom :
+                    game.IsTown ? (game.Scene ? game.Scene.Hirva : null) : game.CurrentRoom?.Layout?.Authored;
+                return room ? room.HalfSize : new Vector2(15, 9);
             }
         }
         public static int AmmoCost(int combo) => combo % 2 == 0 ? 1 : 2;

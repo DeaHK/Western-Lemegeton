@@ -43,7 +43,44 @@ namespace WesternLemegeton
         float knockbackElapsed, knockbackDuration, knockbackDistance, knockbackArcHeight;
         Vector2 knockbackDirection;
         public float KnockbackHeight { get; private set; }
-        public bool KnockedBack => knockbackDuration > 0;
+        public bool KnockedBack => knockbackDuration > 0 || ThrownToWall;
+        public bool ThrownToWall { get; private set; }
+        float throwSpeed, landingStun, grabHold;
+        public void ThrowToWall(Vector2 direction, float speed, float stunOnLanding, float holdSeconds)
+        {
+            if (DebugInvincible || ThrownToWall) return;
+            ApplyChargeKnockback(direction, 0);
+            if (Tether) Tether.Release();
+            ThrownToWall = true;
+            throwSpeed = Mathf.Max(.1f, speed);
+            grabHold = Mathf.Max(0, holdSeconds);
+            landingStun = Mathf.Max(0, stunOnLanding);
+        }
+
+        void AdvanceWallThrow(float dt)
+        {
+            float held = Mathf.Min(dt, grabHold);
+            grabHold -= held;
+            dt -= held;
+            if (dt <= 0) return;
+            float travel = throwSpeed * dt;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(travel / .1f));
+            for (int i = 0; i < steps; i++)
+            {
+                Vector2 from = transform.position;
+                Vector2 next = from + knockbackDirection * (travel / steps);
+                Vector2 allowed = Rules.ResolveObstacles(from, next, .38f);
+                if ((next - allowed).sqrMagnitude > .000001f)
+                {
+                    ClearKnockback();
+                    chargeStun = Mathf.Max(chargeStun, landingStun);
+                    return;
+                }
+                transform.position = next;
+            }
+            knockbackElapsed += dt;
+            SetKnockbackHeight(Mathf.Min(1, knockbackElapsed * 8) * .7f);
+        }
         public void BindForTrial(float seconds)
         {
             if (DebugInvincible || Hp <= 0) return;
@@ -77,7 +114,7 @@ namespace WesternLemegeton
         public bool TryReceiveChargeHit(float damage, int crowdControl, out bool applyControl)
         {
             applyControl = false;
-            if (DebugInvincible || bullCarrier || !Dungeon.I || !Dungeon.I.Running || Dungeon.I.IsTown || Hp <= 0) return false;
+            if (DebugInvincible || bullCarrier || ThrownToWall || !Dungeon.I || !Dungeon.I.Running || Dungeon.I.IsTown || Hp <= 0) return false;
             applyControl = CanReceiveCrowdControl(crowdControl);
             if (invulnerable > 0 && !applyControl) return false;
             Hurt(damage, crowdControl);
@@ -112,13 +149,14 @@ namespace WesternLemegeton
         }
         public bool TryApplyImpactControl(Vector2 direction, float distance, float stunSeconds, int crowdControl = 1)
         {
-            if (!CanReceiveCrowdControl(crowdControl) || bullCarrier) return false;
+            if (!CanReceiveCrowdControl(crowdControl) || bullCarrier || ThrownToWall) return false;
             ApplyChargeKnockback(direction, distance);
             chargeStun = Mathf.Max(chargeStun, Mathf.Max(0, stunSeconds));
             return true;
         }
         void TickChargeKnockback(float dt)
         {
+            if (ThrownToWall) { AdvanceWallThrow(dt); return; }
             float before = knockbackElapsed / knockbackDuration;
             knockbackElapsed = Mathf.Min(knockbackDuration, knockbackElapsed + Mathf.Max(0, dt));
             float t = knockbackElapsed / knockbackDuration;
@@ -146,6 +184,7 @@ namespace WesternLemegeton
         void ClearKnockback()
         {
             SetKnockbackHeight(0);
+            ThrownToWall = false;
             knockbackElapsed = knockbackDuration = 0;
         }
         void OnDisable() => ClearKnockback();
@@ -366,6 +405,7 @@ namespace WesternLemegeton
         public void Hit(Enemy e, float damage, int stage = 0, long attack = 0, bool isSkill = false, float extraCritChance = 0)
         {
             if (!Dungeon.I.Running || !e || e.Dead) return;
+            if (e.HandlesDirectHit(StigmaOwner.Player, isSkill && Weapon == 0, attack)) return;
             if (e is PaladinEncounter judge && judge.HitTrueBody()) return;
             var g = Dungeon.I;
             bool chain = stage > 0 && tracker.Hit(e.GetInstanceID(), stage, attack, g.RunTime);

@@ -12,7 +12,9 @@ namespace WesternLemegeton
             public float FlightTime;
             public SpriteRenderer Visual, Warning, FuseFill;
             public PaperCard Card;
-            public bool Landed, Exploded;
+            public bool Landed, Exploded, FromGrab;
+            public Player Carrier, ThrownHunter;
+            public LoganAttachedDynamite HitTarget;
         }
         readonly List<Bomb> bombs=new List<Bomb>();
         readonly HashSet<int> victims=new HashSet<int>();
@@ -58,21 +60,45 @@ namespace WesternLemegeton
         }
         public static LoganDynamiteVolley Spawn(Vector2 origin, Vector2 target, LoganBossAttack.DynamiteSettings settings)
         {
-            var volley=new GameObject("Logan / Dynamite volley").AddComponent<LoganDynamiteVolley>();
-            volley.start=origin; volley.damage=Mathf.Max(0,settings.Damage);
-            volley.crowdControl=settings.CrowdControl;
-            volley.radius=Mathf.Max(.01f,settings.ExplosionRadius); volley.fuse=Mathf.Max(0,settings.FuseSeconds);
-            volley.height=Mathf.Max(0,settings.ArcHeight);
+            var volley = Create(settings);
+            volley.start = origin;
+            volley.height = Mathf.Max(0, settings.ArcHeight);
             int count=1+Mathf.Max(0,settings.AdditionalCount);
             for(int i=0;i<count;i++)
             {
                 Vector2 landing=Rules.ClampToRoom(target+Random.insideUnitCircle*Mathf.Max(0,settings.ScatterRadius),.05f);
-                var visual=Ink.Shape("Logan / Dynamite",volley.transform,origin,new Vector2(.25f,.45f),Ink.Red,1000);
-                var bomb=new Bomb { Target=landing, Visual=visual, Card=visual.GetComponent<PaperCard>(),
-                    FlightTime=Mathf.Max(.01f,Vector2.Distance(origin,landing)/Mathf.Max(.01f,settings.FlightSpeed)) };
-                if(bomb.Card) bomb.Card.Flat=false;
-                volley.bombs.Add(bomb);
+                var bomb = volley.AddBomb(origin, landing);
+                bomb.FlightTime = Mathf.Max(.01f,Vector2.Distance(origin,landing)/Mathf.Max(.01f,settings.FlightSpeed));
             }
+            return volley;
+        }
+
+        public static LoganDynamiteVolley Attach(Player hunter, LoganBossAttack.DynamiteSettings settings)
+        {
+            var volley = Create(settings);
+            var bomb = volley.AddBomb(hunter.transform.position, hunter.transform.position);
+            bomb.FromGrab = true;
+            bomb.Carrier = bomb.ThrownHunter = hunter;
+            bomb.HitTarget = LoganAttachedDynamite.Create(hunter);
+            bomb.Card.RenderOffset = Vector3.up * .85f;
+            return volley;
+        }
+
+        Bomb AddBomb(Vector2 origin, Vector2 landing)
+        {
+            var visual = Ink.Shape("Logan / Dynamite", transform, origin, new Vector2(.25f,.45f), Ink.Red, 1000);
+            var bomb = new Bomb { Target = landing, Visual = visual, Card = visual.GetComponent<PaperCard>() };
+            bomb.Card.Flat = false;
+            bombs.Add(bomb);
+            return bomb;
+        }
+
+        static LoganDynamiteVolley Create(LoganBossAttack.DynamiteSettings settings)
+        {
+            var volley=new GameObject("Logan / Dynamite volley").AddComponent<LoganDynamiteVolley>();
+            volley.damage=Mathf.Max(0,settings.Damage);
+            volley.crowdControl=settings.CrowdControl;
+            volley.radius=Mathf.Max(.01f,settings.ExplosionRadius); volley.fuse=Mathf.Max(0,settings.FuseSeconds);
             return volley;
         }
         void Update() { if(Dungeon.I && Dungeon.I.Running) Advance(Dungeon.I,Time.deltaTime); }
@@ -84,10 +110,31 @@ namespace WesternLemegeton
             foreach(var bomb in bombs)
             {
                 if(bomb.Exploded) continue;
-                float t=Mathf.Clamp01(age/bomb.FlightTime);
-                if(bomb.Visual) bomb.Visual.transform.position=Vector2.Lerp(start,bomb.Target,t);
-                if(bomb.Card) bomb.Card.RenderOffset=Vector3.up*(4*height*t*(1-t));
-                if(t>=1 && !bomb.Landed)
+                if (bomb.FromGrab)
+                {
+                    if (bomb.Carrier)
+                    {
+                        bomb.Target = bomb.Carrier.transform.position;
+                        if (bomb.HitTarget && bomb.HitTarget.Dead) bomb.Target = bomb.HitTarget.DropPoint;
+                        if (!bomb.HitTarget || bomb.HitTarget.Dead || bomb.Carrier.Hp <= 0) bomb.Carrier = null;
+                    }
+                    bomb.Visual.transform.position = bomb.Target;
+                    bomb.Card.RenderOffset = Vector3.up * (bomb.Carrier ? .85f + bomb.Carrier.KnockbackHeight : 0);
+                    // Even an early disarm keeps the fuse start tied to the original throw's landing.
+                    if (!bomb.Landed && bomb.ThrownHunter && bomb.ThrownHunter.Hp > 0 && bomb.ThrownHunter.ThrownToWall)
+                    {
+                        finished = false;
+                        continue;
+                    }
+                    if (!bomb.Landed) bomb.FlightTime = age;
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(age / bomb.FlightTime);
+                    bomb.Visual.transform.position = Vector2.Lerp(start, bomb.Target, t);
+                    bomb.Card.RenderOffset = Vector3.up * (4 * height * t * (1-t));
+                }
+                if (age >= bomb.FlightTime && !bomb.Landed)
                 {
                     bomb.Landed=true;
                     bomb.Warning=Ink.Shape("Logan / Explosion warning",transform,bomb.Target,Vector2.one*radius*2,
@@ -98,6 +145,7 @@ namespace WesternLemegeton
                 }
                 if (bomb.Landed && bomb.FuseFill)
                 {
+                    bomb.Warning.transform.position = bomb.FuseFill.transform.position = bomb.Target;
                     // 각 폭탄의 착지 시점부터 계산: 0이면 비어 있고 1이면 폭발 반경까지 찹니다.
                     float progress = fuse > 0 ? Mathf.Clamp01((age - bomb.FlightTime) / fuse) : 1;
                     bomb.FuseFill.transform.localScale = Vector3.one * (radius * 2 * progress);
@@ -108,11 +156,24 @@ namespace WesternLemegeton
                     if(bomb.Visual) bomb.Visual.enabled=false;
                     if(bomb.Warning) bomb.Warning.enabled=false;
                     if(bomb.FuseFill) bomb.FuseFill.enabled=false;
+                    RetireTarget(bomb);
                     Explode(game,bomb.Target);
                 }
                 else finished=false;
             }
             if(finished) RobeManPoisonZone.Remove(gameObject);
+        }
+        static void RetireTarget(Bomb bomb)
+        {
+            if (!bomb.HitTarget) return;
+            bomb.HitTarget.Hp = 0;
+            bomb.HitTarget.gameObject.SetActive(false);
+            RobeManPoisonZone.Remove(bomb.HitTarget.gameObject);
+            bomb.HitTarget = null;
+        }
+        void OnDestroy()
+        {
+            foreach (var bomb in bombs) RetireTarget(bomb);
         }
         void Explode(Dungeon game,Vector2 center)
         {

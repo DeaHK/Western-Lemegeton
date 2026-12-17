@@ -15,7 +15,7 @@ namespace WesternLemegeton.EditorTools
     {
         const string Folder = "Assets/Editable/Actors/Hunter_Spine/Locomotion";
         const string PrefabPath = "Assets/Editable/Actors/Hunter.prefab";
-        const string ChildName = "Spine_Locomotion_TEMP";
+        internal const string ChildName = "Spine_Locomotion_TEMP";
         const string OldChildName = "Spine_Run_TEMP"; // 달리기만 있던 1차 버전의 오브젝트 이름. 발견하면 지운다.
         const string Define = "WNN_SPINE";
         const float TargetHeight = 1.9f;              // 기존 스프라이트의 키(프리팹 로컬 단위)
@@ -113,6 +113,7 @@ namespace WesternLemegeton.EditorTools
                 serializedDriver.ApplyModifiedPropertiesWithoutUndo();
 
                 presentation.UseCustomVisual = true;
+                presentation.SpineRunOnly = false;
                 presentation.SpineLocomotionOnly = true;
                 presentation.AnimationDriver = driver;
 

@@ -32,7 +32,7 @@ namespace WesternLemegeton
             gunRange.startWidth = gunRange.endWidth = Mathf.Max(.01f, GunRangeLineWidth);
             gunRange.startColor = gunRange.endColor = GunRangeColor;
             Vector3 origin = CombatBody.For(owner).Muzzle;
-            Vector3 target = Action == ActionState.Aim && Dungeon.I && Dungeon.I.Hero
+            Vector3 target = (Action == ActionState.Aim || ActivePattern == Pattern.MachineGun) && Dungeon.I && Dungeon.I.Hero
                 ? CombatBody.For(Dungeon.I.Hero).Center : LockedAim;
             Vector3 direction = GunDirection(origin, target);
             float spread = shotgun ? (Shotgun.PelletCount > 1 ? Shotgun.SpreadAngle : 0) :

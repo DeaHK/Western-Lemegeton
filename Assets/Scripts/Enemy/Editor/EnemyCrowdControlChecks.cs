@@ -66,7 +66,7 @@ namespace WesternLemegeton.EditorTools
                 var logan = AssetDatabase.LoadAssetAtPath<Enemy>("Assets/Editable/Actors/Logan.prefab").GetComponent<LoganBossAttack>();
                 var bull = AssetDatabase.LoadAssetAtPath<Enemy>("Assets/Editable/Actors/HauntedBull.prefab").GetComponent<HauntedBullAttack>();
                 var cow = AssetDatabase.LoadAssetAtPath<Enemy>("Assets/Editable/Actors/Cowboy.prefab").GetComponent<CowboyAttack>();
-                Check(logan.Shotgun.SwingCrowdControl == 2 && logan.Shotgun.CrowdControl == 1, "Shotgun prefab settings");
+                Check(logan.Shotgun.WhipCrowdControl == 2 && logan.Whip.CrowdControl == 2 && logan.Shotgun.CrowdControl == 0, "Shotgun prefab settings");
                 Check(bull.FullChargeCrowdControl == 2 && bull.CrowdControl == 1, "Full/short charge prefab settings");
                 Check(cow.LassoCrowdControl == 2 && cow.CrowdControl == 1, "Lasso/shooting prefab settings");
                 Debug.Log("CROWD_CONTROL_CHECKS_PASSED: " + checks);

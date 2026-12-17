@@ -86,8 +86,18 @@ namespace WesternLemegeton
             yield return new WaitForSeconds(.75f);
             if (Batch && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Capture(game, "Trial-Seals");
-            game.CycleTrialBoss(-1);
-            Check(game.TrialBossName=="Logan","previous registered boss");
+            // 페이즈별 선택 항목이 추가되어도 등록 순서에 의존하지 않는다.
+            void SelectBoss(string name, int direction)
+            {
+                string first = game.TrialBossName;
+                while (game.TrialBossName != name)
+                {
+                    game.CycleTrialBoss(direction);
+                    if (game.TrialBossName == first) break;
+                }
+                Check(game.TrialBossName == name, "registered trial choice " + name);
+            }
+            SelectBoss("Logan", -1);
             game.Hero.transform.position=game.RoomCenter+Vector2.up*6.8f;
             Check(game.TryTravel() && game.TrialBoss.GetComponent<LoganBossAttack>(),"selected Logan enters arena");
             Check(Array.Exists(game.GetComponents<AudioSource>(),s=>s.loop && s.clip && s.clip.name=="SanctuaryHymn"),
@@ -113,7 +123,7 @@ namespace WesternLemegeton
             // Exercise the base encounter at its normal balance after checking the debug loadout.
             game.Passives.ResetRun();
             game.Stigmas.ResetRun();
-            game.CycleTrialBoss(1);
+            SelectBoss("심판관", 1);
             game.StartTrialBattle();
             var knight=(PaladinEncounter)game.TrialBoss;
             var rig=knight.GetComponentInChildren<PaladinRig>();

@@ -101,7 +101,7 @@ namespace WesternLemegeton
             var authored = new RoomAuthoring[6];
             foreach (var data in controller.PreparedRooms)
             {
-                try { authored[data.RoomIndex] = Spawn(data, pendingRoot.transform); }
+                try { authored[data.RoomIndex] = Spawn(data, pendingRoot.transform, layout, node.Layer); }
                 catch (Exception ex) { error = ex.Message; }
                 if (error != null) { Fail(error); yield break; }
                 controller.SetEntryProgress(true, $"Preparing rooms {data.RoomIndex + 1}/6...");
@@ -147,7 +147,7 @@ namespace WesternLemegeton
             }
         }
 
-        private RoomAuthoring Spawn(RoomSpawnData data, Transform parent)
+        private RoomAuthoring Spawn(RoomSpawnData data, Transform parent, StageLayout layout, int layer)
         {
             var instance = Instantiate(data.Prefab, parent, false);
             instance.name = $"Room {data.RoomIndex:00} {data.Role} [{data.PrefabId}]";
@@ -187,8 +187,9 @@ namespace WesternLemegeton
                 doors.Add(CreateDoor(room, template, exitPosition, exitDirection, -1, true));
             }
             room.Doors = doors.ToArray();
-            Vector2 spawn = RoomAuthoring.Point(room.InitialSpawn) - room.Center;
-            room.RuntimeClearAreas.Add(new Rect(spawn - Vector2.one * 1.5f, Vector2.one * 3));
+            // 출입문과 도착 지점까지 원본 좌표로 만든 뒤 방 배율을 한 번 적용합니다.
+            dungeon.RoomScales.ApplyStageRoom(room, layout, layer);
+            room.RefreshRuntimeClearAreas();
             return room;
         }
 
@@ -205,11 +206,6 @@ namespace WesternLemegeton
             arrival.SetParent(room.transform, false);
             Vector2 pad = local - outward * 2;
             arrival.localPosition = new Vector3(pad.x, 0, pad.y); door.Arrival = arrival;
-            // Footprints and clear areas use world distances relative to the room center.
-            local = RoomAuthoring.Point(door.transform) - room.Center;
-            pad = RoomAuthoring.Point(arrival) - room.Center;
-            room.RuntimeClearAreas.Add(Rect.MinMaxRect(Mathf.Min(local.x, pad.x) - 1.8f, Mathf.Min(local.y, pad.y) - 1.8f,
-                Mathf.Max(local.x, pad.x) + 1.8f, Mathf.Max(local.y, pad.y) + 1.8f));
             door.gameObject.SetActive(true);
             return door;
         }
@@ -341,7 +337,7 @@ namespace WesternLemegeton
                 choice.RunMapDestinationType = option.Type;
                 choice.RunMapRouteIndex = i;
                 choice.RefreshRunMapMarkerColor();
-                var local = template.transform.localPosition + spreadAxis * ((i - (options.Count - 1) * .5f) * spacing);
+                var local = template.transform.localPosition + spreadAxis * ((i - (options.Count - 1) * .5f) * spacing * room.LayoutScale);
                 choice.transform.localPosition = local;
                 if (choice.Arrival) choice.Arrival.gameObject.SetActive(false);
                 room.Doors = Append(room.Doors, choice);

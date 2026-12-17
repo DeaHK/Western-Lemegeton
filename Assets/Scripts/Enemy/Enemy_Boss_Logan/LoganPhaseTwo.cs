@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace WesternLemegeton
 {
@@ -10,19 +11,20 @@ namespace WesternLemegeton
             [Tooltip("샷건 조준 중 2페이즈 이동 속도에 곱하는 배율")]
             [Range(0, 1)] public float AimMoveMultiplier = .5f;
             [Range(0, 2)] public int CrowdControl = 1;
-            [Tooltip("총 휘두르기 넉백·기절 전용 설정")]
-            [Range(0, 2)] public int SwingCrowdControl = 2;
+            [Tooltip("샷건 발사 순간의 근접 채찍 제어 강도")]
+            [FormerlySerializedAs("SwingCrowdControl")]
+            [Range(0, 2)] public int WhipCrowdControl = 2;
             [Min(0)] public float RecoverySeconds = .5f;
             [Min(0)] public float TriggerRange = 8;
             [Min(0)] public float AimSeconds = 1;
             [Min(0)] public float Damage = 10;
-            [Range(0,360)] public float SwingAngle = 100;
-            [Min(0)] public float SwingRange = 3;
-            [Min(0)] public float SwingSeconds = .3f;
-            [Tooltip("총 휘두르기 시작 시 실제 판정 범위를 표시하는 시간. 공격 선딜레이와는 별개입니다.")]
-            [Min(0)] public float SwingRangeDisplaySeconds = .5f;
-            [Min(0)] public float KnockbackDistance = 1;
-            [Min(0)] public float StunSeconds = .5f;
+            [FormerlySerializedAs("SwingAngle")]
+            [Range(0,360)] public float WhipArcAngle = 100;
+            [FormerlySerializedAs("SwingRange")]
+            [Min(0)] public float WhipReach = 3;
+            [Tooltip("근접 채찍의 부채꼴 표시 시간")]
+            [FormerlySerializedAs("SwingRangeDisplaySeconds")]
+            [Min(0)] public float WhipDisplaySeconds = .5f;
             [Min(1)] public int PelletCount = 7;
             [Range(0,180)] public float SpreadAngle = 20;
             [Min(.01f)] public float BulletDistance = 8;
@@ -39,7 +41,7 @@ namespace WesternLemegeton
             [Min(.01f)] public float Duration = 3;
             [Tooltip("감속률. -0.5는 속도 1.5배, 0.5는 속도 0.5배입니다.")]
             [Range(-3,1)] public float SlowFraction = -.5f;
-            [Min(0)] public float AttackRadius = 3;
+            [Min(0)] public float AttackRadius = 4.5f;
             [Min(0)] public float Cooldown = 8;
         }
         [System.Serializable]
@@ -66,41 +68,43 @@ namespace WesternLemegeton
         public DynamiteSettings Dynamite = new DynamiteSettings();
         float whipCooldown, dynamiteCooldown;
         Vector2 swingDirection;
-        bool swingHit;
-        EnemyChaseMovement whipMovement;
-        float savedStopDistance;
-        EnemyKeepDistanceMovement whipKeepDistance;
-        bool savedUseAttackRange;
-        float savedApproachRange, savedApproachFactor, savedRetreatDistance;
-        void BeginWhipMovement()
+        [Header("Whip grab")]
+        [Tooltip("음수는 헌터를 로건 쪽으로 끌어당깁니다.")]
+        public float WhipKnockback = -3f;
+        [Min(.01f)] public float GrabRange = 1f;
+        [Min(.1f)] public float ThrowSpeed = 14f;
+        float grabRemaining;
+        Player hookedHunter;
+        Vector2 lastWhipDirection = Vector2.right;
+        public bool ApproachHunter => ActivePattern == Pattern.Whip || ActivePattern == Pattern.Shotgun ||
+            (ActivePattern == Pattern.None && Phase == 2 && EnableWhip && whipCooldown <= 0 && skillRemaining <= 0);
+
+        void HitWhip(Dungeon game, int control)
         {
-            whipMovement=GetComponent<EnemyChaseMovement>();
-            if(whipMovement) { savedStopDistance=whipMovement.StopDistance; whipMovement.StopDistance=0; }
-            whipKeepDistance=GetComponent<EnemyKeepDistanceMovement>();
-            if(whipKeepDistance)
-            {
-                savedUseAttackRange=whipKeepDistance.UseAttackRange;
-                savedApproachRange=whipKeepDistance.ApproachRange;
-                savedApproachFactor=whipKeepDistance.ApproachRangeFactor;
-                savedRetreatDistance=whipKeepDistance.RetreatDistance;
-                whipKeepDistance.UseAttackRange=false;
-                whipKeepDistance.ApproachRange=0;
-                whipKeepDistance.ApproachRangeFactor=1;
-                whipKeepDistance.RetreatDistance=0;
-            }
+            var hunter = game.Hero;
+            if (hunter.ThrownToWall) return;
+            Vector2 offset = game.Pos - (Vector2)transform.position;
+            float distance = WhipKnockback < 0 ? Mathf.Min(offset.magnitude, -WhipKnockback) : WhipKnockback;
+            Vector2 direction = WhipKnockback < 0 ? -offset : offset;
+            if (!hunter.TryApplyImpactControl(direction, distance, 0, control)) return;
+            if (offset.sqrMagnitude > .0001f) lastWhipDirection = offset.normalized;
+            hookedHunter = hunter;
+            grabRemaining = .5f;
+            TickWhipGrab(game, 0);
         }
-        void RestoreWhipMovement()
+        void TickWhipGrab(Dungeon game, float dt)
         {
-            if(whipMovement) whipMovement.StopDistance=savedStopDistance;
-            whipMovement=null;
-            if(whipKeepDistance)
-            {
-                whipKeepDistance.UseAttackRange=savedUseAttackRange;
-                whipKeepDistance.ApproachRange=savedApproachRange;
-                whipKeepDistance.ApproachRangeFactor=savedApproachFactor;
-                whipKeepDistance.RetreatDistance=savedRetreatDistance;
-            }
-            whipKeepDistance=null;
+            if (grabRemaining <= 0) return;
+            grabRemaining -= dt;
+            if (grabRemaining < 0 || !hookedHunter || hookedHunter != game.Hero || hookedHunter.DebugInvincible ||
+                hookedHunter.Hp <= 0 || hookedHunter.ThrownToWall) return;
+            Vector2 away = game.Pos - (Vector2)transform.position;
+            if (away.magnitude > GrabRange) return;
+            grabRemaining = 0;
+            const float gripSeconds = .12f;
+            Ink.Line(transform.position, game.Pos, Ink.Gold, .12f, gripSeconds);
+            LoganDynamiteVolley.Attach(hookedHunter, Dynamite);
+            hookedHunter.ThrowToWall(away.sqrMagnitude > .0001f ? away.normalized : lastWhipDirection, ThrowSpeed, .5f, gripSeconds);
         }
         public float WhipCooldownRemaining => whipCooldown;
         public float DynamiteCooldownRemaining => dynamiteCooldown;
@@ -108,7 +112,7 @@ namespace WesternLemegeton
             (ActivePattern == Pattern.Shotgun && Action == ActionState.Aim ? Mathf.Clamp01(Shotgun.AimMoveMultiplier) :
              ActivePattern == Pattern.Whip && Action == ActionState.Active ? Mathf.Max(0,1-Whip.SlowFraction) : 1);
 
-        bool WhipReady(Dungeon game) => EnableWhip && whipCooldown <= 0 && Vector2.Distance(transform.position,game.Pos) <= WhipRange;
+        bool WhipReady(Dungeon game) => skillRemaining <= 0 && EnableWhip && whipCooldown <= 0 && Vector2.Distance(transform.position,game.Pos) <= WhipRange;
         bool CanThrowAt(Vector2 target)
         {
             float distance = Vector2.Distance(transform.position, target);
@@ -116,51 +120,43 @@ namespace WesternLemegeton
             bool outsideIdleWhip = ActivePattern != Pattern.Whip && distance > WhipRange;
             return outsideIdleWhip || !EnableWhip || whipCooldown >= 1 || distance > Dynamite.ExplosionRadius;
         }
-        bool DynamiteReady(Dungeon game) => EnableDynamite && dynamiteCooldown <= 0 &&
+        bool DynamiteReady(Dungeon game) => skillRemaining <= 0 && EnableDynamite && dynamiteCooldown <= 0 &&
             Vector2.Distance(transform.position,game.Pos) <= Dynamite.TriggerRange && CanThrowAt(game.Pos);
         Pattern ReadySkill(Dungeon game) => WhipReady(game) ? Pattern.Whip : DynamiteReady(game) ? Pattern.Dynamite : Pattern.None;
-        bool ShotgunInRange(Dungeon game) => Vector2.Distance(transform.position,game.Pos) <= Shotgun.TriggerRange;
         bool EnabledPhaseTwo(Pattern p) => p == Pattern.Shotgun ? EnableShotgun : p == Pattern.Whip ? EnableWhip : p == Pattern.Dynamite && EnableDynamite;
 
-        public bool SignalShotgun() => RequestPhaseTwo(Pattern.Shotgun, false);
-        public bool SignalWhip() => RequestPhaseTwo(Pattern.Whip, false);
-        public bool SignalDynamite() => RequestPhaseTwo(Pattern.Dynamite, false);
-        bool RequestPhaseTwo(Pattern pattern, bool automatic)
+        public bool SignalShotgun() => RequestPhaseTwo(Pattern.Shotgun);
+        public bool SignalWhip() => RequestPhaseTwo(Pattern.Whip);
+        public bool SignalDynamite() => RequestPhaseTwo(Pattern.Dynamite);
+        bool RequestPhaseTwo(Pattern pattern)
         {
             var game = Dungeon.I;
             if (!game || !game.Running || !owner || owner.Dead || Phase != 2 || transitioning || !EnabledPhaseTwo(pattern)) return false;
             if (dodging) return false;
             Pattern skill = ReadySkill(game);
             if (pattern != Pattern.Shotgun && skill != pattern) return false;
-            if (pattern == Pattern.Shotgun && (skill != Pattern.None || Vector2.Distance(transform.position,game.Pos) > Shotgun.TriggerRange || (automatic && !ShotgunInRange(game)))) return false;
+            if (pattern == Pattern.Shotgun && (basicRemaining > 0 || skill != Pattern.None || Vector2.Distance(transform.position,game.Pos) > Shotgun.TriggerRange)) return false;
             if (ActivePattern != Pattern.None)
             {
                 if (pattern == Pattern.Shotgun || ActivePattern != Pattern.Shotgun ||
-                    (Action != ActionState.Aim && Action != ActionState.Swing)) return false;
+                    Action != ActionState.Aim) return false;
                 // 조준 시간과 경고를 먼저 정리하여 취소된 평타가 뒤늦게 발사되지 않게 합니다.
                 CancelAttack();
             }
-            ActivePattern = pattern; elapsed = nextShot = 0; swingHit = false;
+            ActivePattern = pattern; elapsed = nextShot = 0;
             owner.SetMeleeWarning(false,0);
             if (pattern != Pattern.Shotgun) { Action = ActionState.Windup; return true; }
             Action = ActionState.Aim;
-            swingDirection = (game.Pos-(Vector2)transform.position).normalized;
-            if (swingDirection.sqrMagnitude < .001f) swingDirection=Vector2.right;
-            if (Vector2.Distance(transform.position,game.Pos) <= WhipRange)
-            {
-                Action = ActionState.Swing;
-                ShowShotgunSwingRange();
-            }
             return true;
         }
         // 고정된 휘두르기 방향과 판정 반경으로 부채꼴의 양 끝과 바깥 호를 표시합니다.
-        void ShowShotgunSwingRange()
+        void ShowShotgunWhipRange()
         {
-            float life = Mathf.Max(0, Shotgun.SwingRangeDisplaySeconds);
-            float radius = Mathf.Max(0, Shotgun.SwingRange);
+            float life = Mathf.Max(0, Shotgun.WhipDisplaySeconds);
+            float radius = Mathf.Max(0, Shotgun.WhipReach);
             if (life <= 0 || radius <= 0) return;
             Vector2 center = transform.position;
-            float halfAngle = Mathf.Clamp(Shotgun.SwingAngle, 0, 360) * .5f;
+            float halfAngle = Mathf.Clamp(Shotgun.WhipArcAngle, 0, 360) * .5f;
             Vector2 previous = center + (Vector2)(Quaternion.Euler(0, 0, -halfAngle) * swingDirection) * radius;
             Ink.Line(center, previous, Ink.Gold, .06f, life);
             int segments = Mathf.Max(1, Mathf.CeilToInt(halfAngle * 2 / 5));
@@ -173,42 +169,26 @@ namespace WesternLemegeton
             }
             Ink.Line(center, previous, Ink.Gold, .06f, life);
         }
-        bool TickPhaseTwo(Dungeon game, float speedMultiplier, float dt)
+        bool TickPhaseTwo(Dungeon game, float dt)
         {
-            whipCooldown = Mathf.Max(0,whipCooldown-dt);
-            dynamiteCooldown = Mathf.Max(0,dynamiteCooldown-dt);
             if (ActivePattern != Pattern.None && !EnabledPhaseTwo(ActivePattern)) CancelAttack();
-            if (ActivePattern == Pattern.Shotgun && (Action == ActionState.Aim || Action == ActionState.Swing))
+            if (ActivePattern == Pattern.Shotgun && Action == ActionState.Aim)
             {
                 var ready = ReadySkill(game);
-                if (ready != Pattern.None && RequestPhaseTwo(ready,true)) return true;
+                if (ready != Pattern.None && RequestPhaseTwo(ready)) return true;
             }
             if (ActivePattern == Pattern.None)
             {
                 var next=ReadySkill(game);
-                RequestPhaseTwo(next == Pattern.None ? Pattern.Shotgun : next,true);
-                return ActivePattern != Pattern.None;
+                RequestPhaseTwo(next == Pattern.None ? Pattern.Shotgun : next);
+                return ActivePattern != Pattern.None && ActivePattern != Pattern.Shotgun;
             }
             if (ActivePattern == Pattern.Shotgun)
             {
-                if (Action == ActionState.Swing)
-                {
-                    elapsed += dt;
-                    // 현재 부채꼴 안의 헌터를 한 번만 밀어냅니다. 총 휘두르기는 피해 없는 제어 공격입니다.
-                    Vector2 delta=game.Pos-(Vector2)transform.position;
-                    if (!swingHit && delta.magnitude<=Shotgun.SwingRange && Vector2.Angle(swingDirection,delta)<=Shotgun.SwingAngle*.5f)
-                        swingHit=game.Hero.TryApplyImpactControl(delta,Shotgun.KnockbackDistance,Shotgun.StunSeconds,Shotgun.SwingCrowdControl);
-                    float angle=Mathf.Lerp(-Shotgun.SwingAngle*.5f,Shotgun.SwingAngle*.5f,Mathf.Clamp01(elapsed/Mathf.Max(.01f,Shotgun.SwingSeconds)));
-                    Vector2 direction=Quaternion.Euler(0,0,angle)*swingDirection;
-                    Ink.Line(transform.position,(Vector2)transform.position+direction*Shotgun.SwingRange,Ink.Gold,.12f,.08f);
-                    if(elapsed>=Shotgun.SwingSeconds) { Action=ActionState.Aim; elapsed=0; }
-                    return true;
-                }
                 LockedAim=CombatBody.For(game.Hero).Center;
                 elapsed+=dt;
                 if(elapsed>=Shotgun.AimSeconds)
                 {
-                    RestoreWhipMovement();
                     // 이미 시작한 샷건은 조준과 발사를 마친 뒤 다음 패턴을 선택합니다.
                     int count=Mathf.Max(1,Shotgun.PelletCount);
                     for(int i=0;i<count;i++)
@@ -217,27 +197,38 @@ namespace WesternLemegeton
                         float speed=Mathf.Max(.01f,Shotgun.BulletSpeed);
                         FireGunBullet(LockedAim,speed,angle,Shotgun.Damage,Mathf.Max(.01f,Shotgun.BulletDistance)/speed,Shotgun.CrowdControl);
                     }
+                    Vector2 delta = game.Pos - (Vector2)transform.position;
+                    if (delta.magnitude <= Shotgun.WhipReach)
+                    {
+                        swingDirection = ProjectileSpace.Ground(GunDirection(CombatBody.For(owner).Muzzle, LockedAim));
+                        ShowShotgunWhipRange();
+                        if (Vector2.Angle(swingDirection, delta) <= Shotgun.WhipArcAngle * .5f)
+                            HitWhip(game, Shotgun.WhipCrowdControl);
+                    }
                     BeginRecovery();
-                    return true;
                 }
-                // 조준 중 추적 설정만 준비합니다. 이동과 감속 배율 적용은 Brain이 한 번 수행합니다.
-                if (!whipMovement && !whipKeepDistance) BeginWhipMovement();
                 return false;
             }
             if (ActivePattern == Pattern.Whip)
             {
-                owner.SetMeleeWarning(true,Whip.AttackRadius);
+                // The warning is a child of the scaled prefab; the gameplay radius is in world units.
+                var warning = owner.AuthoredWarning;
+                float parentScale = warning && warning.transform.parent ? Mathf.Abs(warning.transform.parent.lossyScale.x) : 1;
+                owner.SetMeleeWarning(true, Whip.AttackRadius / Mathf.Max(.001f, parentScale));
                 if(Action==ActionState.Windup)
                 {
                     elapsed+=dt;
                     if(elapsed<Whip.WindupSeconds) return true;
                     Action=ActionState.Active; elapsed=nextShot=0;
-                    BeginWhipMovement();
                 }
                 else elapsed+=dt;
                 while(nextShot<Mathf.Max(.01f,Whip.Duration) && nextShot<=elapsed)
                 {
-                    if(Vector2.Distance(transform.position,game.Pos)<=Whip.AttackRadius) game.Hero.HurtOverTime(Whip.Damage,Whip.CrowdControl);
+                    if (Vector2.Distance(transform.position, game.Pos) <= Whip.AttackRadius)
+                    {
+                        HitWhip(game, Whip.CrowdControl);
+                        game.Hero.HurtOverTime(Whip.Damage, Whip.CrowdControl);
+                    }
                     Ink.Ring(transform.position,Whip.AttackRadius,Ink.Red,.15f);
                     nextShot+=Mathf.Max(.01f,Whip.HitInterval);
                 }
