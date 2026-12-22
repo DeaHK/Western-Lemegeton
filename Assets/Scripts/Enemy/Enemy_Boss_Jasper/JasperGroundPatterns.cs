@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace WesternLemegeton
 {
@@ -11,7 +12,7 @@ namespace WesternLemegeton
         [Range(10,360)] public float TailDegrees = 150;
         [Min(0)] public float TailDamage = 25;
 
-        [Header("2페이즈 · 본체 날아오기")]
+        [Header("날아오기 · 1페이즈 환영 / 2페이즈 본체")]
         [Min(.05f)] public float SweepTakeoffTime = .25f;
         [Min(.05f)] public float SweepLandingTime = .35f;
 
@@ -24,17 +25,26 @@ namespace WesternLemegeton
         [Header("2페이즈 · 꼬리깃 레이저")]
         [Tooltip("레이저 총 개수입니다. 짝수는 중앙을 비우고, 홀수는 중앙에 한 줄을 쏩니다.")]
         [Range(1,32)] public int LaserCount = 6;
-        [Tooltip("짝수일 때 중앙에 가장 가까운 두 줄 사이의 각도(°)입니다. 40이면 왼쪽 20°와 오른쪽 20°에서 시작합니다.")]
+        [Tooltip("짝수일 때 회전이 끝난 뒤 중앙 두 줄 사이의 각도(°)입니다. 40이면 6시 방향에서 좌우 20°에 멈춥니다.")]
         [Range(.1f,178f)] public float LaserCenterGap = 40f;
-        [Tooltip("같은 쪽 레이저 사이의 각도(°)입니다. 홀수는 중앙부터 적용합니다. 가장 바깥쪽이 89°를 넘으면 전체 각도를 비례 축소합니다.")]
+        [Tooltip("회전이 끝난 뒤 같은 쪽 레이저 사이의 각도(°)입니다. 홀수는 중앙부터 적용하고, 바깥쪽이 89°를 넘으면 전체 각도를 비례 축소합니다.")]
         [Range(.1f,89f)] public float LaserAngleStep = 15f;
         [Tooltip("공중에서 발사되는 레이저의 굵기입니다. 피해 판정에는 영향을 주지 않습니다.")]
-        [Min(.01f)] public float LaserVisualWidth = .18f;
+        [Min(.01f)] public float LaserVisualWidth = .36f;
         [Tooltip("바닥 예고선과 실제 피격 영역의 전체 폭입니다. 중심선 좌우에 절반씩 적용됩니다.")]
         [Min(.01f)] public float LaserHitWidth = .48f;
         [Min(0)] public float LaserDamage = 18;
+        [Tooltip("패턴 시작 시 방 중앙까지 점프하는 시간(초)입니다.")]
+        [Min(.1f)] public float LaserJumpTime = .9f;
+        [Tooltip("점프의 최고 높이입니다. 레이저 발사 높이보다 낮게 설정하면 발사 높이까지 올라갑니다.")]
+        [Min(.1f)] public float LaserJumpHeight = 5.5f;
+        [Tooltip("중앙에 도착한 뒤 예고와 발사 중에 유지하는 높이입니다.")]
         [Min(.1f)] public float LaserHeight = 3;
-        [Min(.1f)] public float LaserCrossingTime = 4;
+        [FormerlySerializedAs("LaserCrossingTime")]
+        [Tooltip("방 중앙에서 12시 방향으로 발사한 레이저가 좌우의 최종 각도까지 회전하는 시간(초)입니다.")]
+        [Min(.1f)] public float LaserSweepTime = 4;
+        [Tooltip("회전이 끝난 뒤 최종 각도에서 피해를 주며 유지하는 시간(초)입니다.")]
+        [Min(0)] public float LaserHoldTime = .5f;
 
         [Header("2페이즈 · 다리 내려찍기")]
         [Min(0)] public float StompDamage = 40;
@@ -82,27 +92,8 @@ namespace WesternLemegeton
             try
             {
                 SetAboveArena(true);
-                for (float t = 0; t < 1;)
-                {
-                    t = Mathf.Min(1, t + dt / Mathf.Max(.05f, SweepTakeoffTime));
-                    Lift(AboveScreenHeight() * t);
-                    yield return 0;
-                }
-
-                // 화면을 벗어난 다음 헌터가 있는 줄을 확정한다.
                 using (var sweep = Sweep(true))
                     while (sweep.MoveNext()) yield return sweep.Current;
-
-                transform.position = home;
-                float height = AboveScreenHeight();
-                Lift(height);
-                yield return 0;
-                for (float t = 0; t < 1;)
-                {
-                    t = Mathf.Min(1, t + dt / Mathf.Max(.05f, SweepLandingTime));
-                    Lift(height * (1 - Mathf.SmoothStep(0, 1, t)));
-                    yield return 0;
-                }
             }
             finally
             {
@@ -115,39 +106,51 @@ namespace WesternLemegeton
         }
 
         // 카메라의 위쪽(3) 또는 좌우(0, 1) 경계 너머로 스프라이트 전체가 빠지는 거리를 구한다.
-        float DistanceOffscreen(Vector3 center, Vector3 outward, int planeIndex)
+        float DistanceOffscreen(Vector3 center, Vector3 outward, int planeIndex, bool useBody)
         {
             if (!game.Cam) return Rules.RoomHalfSize.magnitude + 4;
             GeometryUtility.CalculateFrustumPlanes(game.Cam, flightPlanes);
             Plane plane = flightPlanes[planeIndex];
-            float extent = owner.AuthoredSprite.bounds.extents.magnitude + .5f;
+            // 환영은 회전 중인 날개 끝까지 화면 밖으로 나가도록 여유를 둔다.
+            float extent = useBody ? owner.AuthoredSprite.bounds.extents.magnitude + .5f : 2.25f;
             float projection = -Vector3.Dot(plane.normal, outward);
             if (projection <= .001f) return Rules.RoomHalfSize.magnitude + 4;
             return Mathf.Max(0, (plane.GetDistanceToPoint(center) + extent) / projection);
         }
 
-        float AboveScreenHeight()
+        float AboveScreenHeight(bool useBody)
         {
+            if (!useBody) return DistanceOffscreen(PaperWorld.Point(ApparitionHome, ApparitionHeight), Vector3.up, 3, false);
             // 현재 상승량을 뺀 지상 기준점에서 다시 계산해 카메라가 움직여도 높이가 누적되지 않는다.
             Vector3 ground = body.Center - (art ? art.RenderOffset - baseOffset : Vector3.zero);
-            return DistanceOffscreen(ground, Vector3.up, 3);
+            return DistanceOffscreen(ground, Vector3.up, 3, true);
         }
 
-        IEnumerator<float> FlyPastEdge(Vector2 edge, Vector2 outward, bool entering)
+        void MoveFlyer(bool useBody, Vector2 point, float height)
+        {
+            if (useBody)
+            {
+                transform.position = point;
+                Lift(height);
+            }
+            else field.MoveApparition(point, height);
+        }
+
+        IEnumerator<float> FlyPastEdge(Vector2 edge, Vector2 outward, bool entering, bool useBody)
         {
             // 방 경계가 화면 안에 있는 경우에도 양옆에서 자연스럽게 진입·퇴장한다. 이 구간에는 피해가 없다.
-            transform.position = edge;
-            Lift(1.1f);
-            float extra = DistanceOffscreen(body.Center, ProjectileSpace.Direction(outward), outward.x < 0 ? 0 : 1);
+            MoveFlyer(useBody, edge, SweepHeight);
+            Vector3 center = useBody ? body.Center : PaperWorld.Point(edge, SweepHeight);
+            float extra = DistanceOffscreen(center, ProjectileSpace.Direction(outward), outward.x < 0 ? 0 : 1, useBody);
             Vector2 outside = edge + outward * extra;
-            if (entering) SetAboveArena(false);
+            if (useBody && entering) SetAboveArena(false);
             for (float t = 0; t < 1 && extra > .001f;)
             {
                 t = Mathf.Min(1, t + dt / Mathf.Min(.15f, extra / 36f));
-                transform.position = Vector2.Lerp(edge, outside, entering ? 1 - t : t);
+                MoveFlyer(useBody, Vector2.Lerp(edge, outside, entering ? 1 - t : t), SweepHeight);
                 yield return 0;
             }
-            if (!entering) SetAboveArena(true);
+            if (useBody && !entering) SetAboveArena(true);
         }
 
         IEnumerator<float> StraightFeatherBurst()
@@ -266,44 +269,54 @@ namespace WesternLemegeton
 
         IEnumerator<float> Lasers()
         {
-            Vector2 half = Rules.RoomHalfSize, center = Rules.RoomOrigin;
-            Vector2 south = Rules.OutsideCover(center + Vector2.down*(half.y-.8f),.7f);
-            Vector2 north = Rules.OutsideCover(center + Vector2.up*(half.y-.8f),.7f);
+            Vector2 center = Rules.RoomOrigin;
             Vector2 start = Position;
+            float jumpTime = Mathf.Max(.1f, LaserJumpTime);
+            float hoverHeight = Mathf.Max(.1f, LaserHeight);
+            float peak = Mathf.Max(hoverHeight, LaserJumpHeight);
+            // 포물선의 꼭짓점에서 지면과 발사 높이까지의 낙차로 상승·하강 시간을 나눈다.
+            float rise = Mathf.Sqrt(peak);
+            float fall = Mathf.Sqrt(peak - hoverHeight);
             for (float t=0;t<1;)
             {
-                t = Mathf.Min(1,t+dt/.9f);
-                transform.position = Vector2.Lerp(start,south,Mathf.SmoothStep(0,1,t));
+                t = Mathf.Min(1, t + dt / jumpTime);
+                transform.position = Vector2.Lerp(start, center, t);
+                float fromPeak = Mathf.Lerp(-rise, fall, t);
+                Lift(peak - fromPeak * fromPeak);
                 yield return 0;
             }
 
-            var beams = JasperFlightBeam.CreateFan(field, this);
+            // 중앙에서 다시 착지하지 않고 바로 공중에서 12시 방향을 예고한다.
+            Lift(hoverHeight);
+            var beams = JasperFlightBeam.CreateFan(field, this, center);
             for (float t=0;t<1;)
             {
                 t = Mathf.Min(1,t+dt/.65f);
-                Lift(LaserHeight*Mathf.SmoothStep(0,1,t));
-                foreach (var beam in beams) beam.Draw(south,body.Center.y,false);
+                transform.position = center;
+                float height = body.Center.y;
+                foreach (var beam in beams) beam.Draw(height, false, 0f);
                 yield return 0;
             }
 
             // 모든 줄이 같은 시간 기준을 쓰고, 재피격 시각은 대상별로 기록한다.
+            float sweepTime = Mathf.Max(.1f, LaserSweepTime);
+            float duration = sweepTime + Mathf.Max(0f, LaserHoldTime);
             const double hitInterval = .65;
             double beamTime = 0, nextHunterHit = 0;
             Vector2 previousHunter = game.Pos;
             var previousEnemies = new Dictionary<Enemy,Vector2>();
             var nextEnemyHits = new Dictionary<Enemy,double>();
             foreach (var enemy in JasperHitArea.Targets(game,owner)) previousEnemies[enemy] = enemy.transform.position;
-            for (float t=0;t<1;)
+            // 첫 발은 정확히 12시다. 회전이 끝나면 같은 각도로 표시와 피격을 유지한다.
+            while (true)
             {
-                Vector2 last = Position;
-                t = Mathf.Min(1,t+dt/Mathf.Max(.1f,LaserCrossingTime));
-                Vector2 feet = Vector2.Lerp(south,north,t);
-                transform.position = feet;
-                beamTime += dt;
+                transform.position = center;
+                float progress = Mathf.Clamp01((float)beamTime / sweepTime);
+                float height = body.Center.y;
                 foreach (var beam in beams)
                 {
-                    beam.Draw(feet,body.Center.y,true);
-                    if (beamTime >= nextHunterHit && beam.Hits(previousHunter,last,game.Pos,feet))
+                    beam.Draw(height, true, progress);
+                    if (beamTime >= nextHunterHit && beam.Hits(previousHunter,game.Pos))
                     {
                         game.Hero.Hurt(LaserDamage,CrowdControl);
                         nextHunterHit = beamTime + hitInterval;
@@ -318,7 +331,7 @@ namespace WesternLemegeton
                     {
                         foreach (var beam in beams)
                         {
-                            if (!beam.Hits(before,last,at,feet)) continue;
+                            if (!beam.Hits(before,at)) continue;
                             nextEnemyHits[enemy] = beamTime + hitInterval;
                             enemy.TakeEnvironmentDamage(LaserDamage);
                             break;
@@ -328,13 +341,18 @@ namespace WesternLemegeton
                 }
                 previousHunter = game.Pos;
                 yield return 0;
+                if (beamTime >= duration) break;
+                beamTime += dt;
             }
 
             field.ResetPattern();
+            // 중앙에 장애물이 있는 방에서 디버그 소환한 경우에도 착지 후 움직일 수 있게 한다.
+            Vector2 landingPoint = Rules.OutsideCover(center,.7f);
             for (float t=0;t<1;)
             {
                 t = Mathf.Min(1,t+dt/.45f);
-                Lift(LaserHeight*(1-Mathf.SmoothStep(0,1,t)));
+                transform.position = Vector2.Lerp(center,landingPoint,t);
+                Lift(hoverHeight*(1-Mathf.SmoothStep(0,1,t)));
                 yield return 0;
             }
         }

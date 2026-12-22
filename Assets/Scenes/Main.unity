@@ -1091,15 +1091,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 433005974500903935, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalScale.z
-      value: 1
+      value: 0.8333333
       objectReference: {fileID: 0}
     - target: {fileID: 433005974500903935, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.7
+      value: 0.5833333
       objectReference: {fileID: 0}
     - target: {fileID: 433005974500903935, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1.05
+      value: -0.93333334
       objectReference: {fileID: 0}
     - target: {fileID: 665369602971836379, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_SortingOrder
@@ -1171,15 +1171,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7457074906036452777, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalScale.z
-      value: 1
+      value: 0.8333333
       objectReference: {fileID: 0}
     - target: {fileID: 7457074906036452777, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.715
+      value: 0.5958333
       objectReference: {fileID: 0}
     - target: {fileID: 7457074906036452777, guid: e5476d13ab341754d8a2b1f1fb21bab8, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1.02
+      value: -0.9033333
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2054,7 +2054,7 @@ MonoBehaviour:
     verticalFollow: 1
   combatRoom:
     pitch: 47
-    distance: 26
+    distance: 30
     FOV: 38
     transitionSeconds: 1.5
     horizontalMargin: 9

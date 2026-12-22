@@ -11,8 +11,10 @@ namespace WesternLemegeton
         internal Transform Platform { get; private set; }
         internal Transform Effects { get; private set; }
         readonly Transform Andras;
+        readonly PaperCard[] apparitionCards;
         readonly Material lineMaterial;
         readonly Transform[] plumes = new Transform[2];
+        float wingPhase;
         internal JasperField(Enemy owner)
         {
             Root = new GameObject("Jasper arena").transform;
@@ -25,6 +27,7 @@ namespace WesternLemegeton
             plumes[0] = Ink.Shape("Left wing",Andras,new Vector2(-.83f,.32f),new Vector2(1.7f,.49f),violet,151,true,28).transform;
             plumes[1] = Ink.Shape("Right wing",Andras,new Vector2(.83f,.32f),new Vector2(1.7f,.49f),violet,151,true,-28).transform;
             Ink.Shape("Eye",Andras,new Vector2(0,.3f),new Vector2(.31f,.18f),Ink.Gold,152,true);
+            apparitionCards = Andras.GetComponentsInChildren<PaperCard>(true);
             Effects = Group("Pattern", Root);
         }
 
@@ -51,12 +54,20 @@ namespace WesternLemegeton
             if (card) card.RenderOffset = Vector3.up * height;
         }
 
-        internal void FlyApparition(Vector2 point, float progress)
+        internal void MoveApparition(Vector2 point, float height)
         {
             Andras.position = point;
-            // 1페이즈의 환영만 예고 시작점에 나타난다.
+            // 몸통·눈·양 날개의 표시 높이만 올린다. 공격이 지나갈 바닥 좌표는 그대로 둔다.
+            foreach (var card in apparitionCards) card.RenderOffset = Vector3.up * height;
             if (!Andras.gameObject.activeSelf) Andras.gameObject.SetActive(true);
-            float tilt = 25 + Mathf.Sin(progress*Mathf.PI*6)*18;
+        }
+
+        internal void HideApparition() => Andras.gameObject.SetActive(false);
+
+        internal void FlapWings(float dt)
+        {
+            wingPhase = Mathf.Repeat(wingPhase + dt * 3f * Mathf.PI, 2f * Mathf.PI);
+            float tilt = 25 + Mathf.Sin(wingPhase) * 18;
             plumes[0].localRotation = Quaternion.Euler(0,0,tilt);
             plumes[1].localRotation = Quaternion.Euler(0,0,-tilt);
         }
@@ -108,8 +119,7 @@ namespace WesternLemegeton
 
         internal void ResetPattern()
         {
-            // 패턴이 끝나거나 페이즈 전환·그로기로 중단되면 예고 범위와 함께 숨긴다.
-            Andras.gameObject.SetActive(false);
+            // 안드라스는 1페이즈 내내 남고, 공격에 속한 예고와 이펙트만 정리한다.
             Remove(Effects.gameObject);
             Effects = Group("Pattern", Root);
         }

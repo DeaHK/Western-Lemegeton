@@ -1445,11 +1445,14 @@ MonoBehaviour:
   LaserCount: 6
   LaserCenterGap: 40
   LaserAngleStep: 10
-  LaserVisualWidth: 0.18
+  LaserVisualWidth: 0.36
   LaserHitWidth: 0.48
   LaserDamage: 18
+  LaserJumpTime: 0.9
+  LaserJumpHeight: 5.5
   LaserHeight: 3
-  LaserCrossingTime: 4
+  LaserSweepTime: 4
+  LaserHoldTime: 0.5
   StompDamage: 40
   StompRadius: 2
   WaveTravel: 3.5
@@ -1502,7 +1505,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.JasperView
   BlendSeconds: 1
   EdgePadding: 1
-  BottomPadding: 0.5
+  VerticalOffset: -1
+  HorizontalOffset: 0
+  DistanceOffset: 0
 --- !u!114 &900000006
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1573,6 +1578,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.ActorPresentation
   UseCustomVisual: 0
   SpineRunOnly: 0
+  SpineLocomotionOnly: 0
   CustomVisual: {fileID: 7439522322498452124}
   SpriteFrames: {fileID: 4779836499642820349}
   SpriteCard: {fileID: 1057056080385503777}

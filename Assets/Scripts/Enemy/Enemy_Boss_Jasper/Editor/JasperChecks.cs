@@ -50,7 +50,12 @@ namespace WesternLemegeton.EditorTools
                     pillars[3].transform.position.x-pillars[2].transform.position.x), "Four equally spaced pillars");
                 var arena = pillars[0].transform.root;
                 var apparition = arena.Find("Andras apparition");
-                Require(apparition && !apparition.gameObject.activeInHierarchy, "Andras hidden at spawn");
+                Require(apparition && apparition.gameObject.activeInHierarchy && !apparition.GetComponentInChildren<Enemy>(),
+                    "Andras is a visible, untargetable companion at spawn");
+                Vector3 perch = boss.transform.position;
+                Vector3 companionHome = apparition.position;
+                Require(companionHome.x > perch.x && Mathf.Approximately(companionHome.y, perch.y),
+                    "Andras waits beside Jasper on the platform");
                 var body = CombatBody.For(pillars[0]);
                 Vector3 muzzle = CombatBody.For(game.Hero).Muzzle;
                 Require(body.Cast(new Ray(muzzle,body.Center-muzzle),100,.05f,out _),"Hunter can hit pillar");
@@ -61,9 +66,14 @@ namespace WesternLemegeton.EditorTools
                     for (int i=0; i<ticks; i++)
                     {
                         attack.Tick(game,1,.05f);
-                        var lane = arena.Find("Pattern/Andras sweep");
-                        Require(apparition.gameObject.activeInHierarchy == (attack.Phase == JasperPhase.Perched && lane != null),
-                            "Only phase one uses the Andras apparition");
+                        bool perched = attack.Phase == JasperPhase.Perched;
+                        Require(apparition.gameObject.activeInHierarchy == perched, "Andras stays in phase one only");
+                        if (perched)
+                        {
+                            Require(boss.transform.position == perch, "Only Andras moves during the first sweep");
+                            if (!arena.Find("Pattern/Andras sweep"))
+                                Require(apparition.position == companionHome, "Companion stays at home between sweeps");
+                        }
                     }
                 }
                 float savedInterval = attack.GrenadeShotInterval;
@@ -99,6 +109,7 @@ namespace WesternLemegeton.EditorTools
                     .Where(b=>b.gameObject.scene==scene && b.GetComponent<SpriteRenderer>().sprite.name=="Jasper feather").ToArray();
                 GameObject wallLane = null;
                 float lockedY = 0;
+                bool crossedLeft = false, crossedRight = false, returned = false;
                 for (int i=0;i<310;i++)
                 {
                     Advance(1);
@@ -125,9 +136,21 @@ namespace WesternLemegeton.EditorTools
                             checkedFeatherPaths = true;
                         }
                     }
-                    if (wallLane) Require(Mathf.Approximately(lockedY,wallLane.transform.position.y),"Row locked while hunter moves");
+                    if (wallLane)
+                    {
+                        Require(Mathf.Approximately(lockedY,wallLane.transform.position.y),"Row locked while hunter moves");
+                        if (apparition.position != companionHome)
+                        {
+                            Require(Mathf.Approximately(apparition.position.y, lockedY), "Andras follows the locked row");
+                            float x = apparition.position.x - Rules.RoomOrigin.x;
+                            crossedLeft |= x < -Rules.RoomHalfSize.x * .8f;
+                            crossedRight |= x > Rules.RoomHalfSize.x * .8f;
+                        }
+                    }
+                    else if (crossedLeft && crossedRight && apparition.position == companionHome) returned = true;
                     if (!checkedWallLane && GameObject.Find("Andras sweep") is GameObject lane)
                     {
+                        Require(apparition.position == companionHome, "Andras rises above its perch before entering from the side");
                         wallLane=lane;
                         CheckHorizontalWarning(lane,2.6f);
                         lockedY = lane.transform.position.y;
@@ -135,7 +158,8 @@ namespace WesternLemegeton.EditorTools
                         checkedWallLane = true;
                     }
                 }
-                Require(checkedWallLane && checkedFeatherPaths,"Phase-one feather warning and horizontal sweep");
+                Require(checkedWallLane && checkedFeatherPaths && returned,
+                    "Phase-one feathers, horizontal sweep and return to the original perch");
                 var summoned = Object.FindObjectsByType<GangMemberAttack>(FindObjectsSortMode.None).Count(e=>e.gameObject.scene==scene);
                 Require(summoned>=3 && summoned<=5,"Sequential gang wave");
                 var bandit = Object.FindObjectsByType<GangMemberAttack>(FindObjectsSortMode.None).First(e=>e.gameObject.scene==scene);
@@ -180,7 +204,7 @@ namespace WesternLemegeton.EditorTools
                 Shader brightnessShader = Resources.Load<Shader>("BossVision/ViewportBrightness");
                 Require(brightnessShader && !ShaderUtil.ShaderHasError(brightnessShader), "Shared vision shader loads");
                 var earlierFeathers = SceneFeathers();
-                float firstLaserY = float.NaN;
+                int laserTicks = 0;
                 bool laserWarning = false;
                 int stomps=0;
                 GameObject lastStomp=null;
@@ -204,20 +228,26 @@ namespace WesternLemegeton.EditorTools
                         sweep = true;
                     }
                     var beam = arena.Find("Pattern/Diagonal laser");
-                    if (beam && !laserWarning)
+                    if (beam && !laser)
                     {
-                        CheckLaserFan(beam.parent, attack, false);
-                        laserWarning = true;
-                    }
-                    if (beam && beam.GetComponent<LineRenderer>().enabled)
-                    {
-                        float y=boss.transform.position.y;
-                        if (float.IsNaN(firstLaserY))
+                        Require((Vector2)boss.transform.position == Rules.RoomOrigin, "Jasper stays at the room center");
+                        bool firing = beam.GetComponent<LineRenderer>().enabled;
+                        if (!firing)
                         {
-                            CheckLaserFan(beam.parent, attack, true);
-                            firstLaserY=y;
+                            Require(laserTicks == 0, "Only warn before firing");
+                            laserWarning = true;
                         }
-                        laser |= y > firstLaserY + Rules.RoomHalfSize.y;
+                        else Require(laserWarning, "Show northward warning before firing");
+                        float progress = Mathf.Clamp01(laserTicks * .05f / attack.LaserSweepTime);
+                        CheckLaserFan(beam.parent, attack, firing, progress);
+                        if (firing) laserTicks++;
+                    }
+                    else if (!beam && !laser && laserTicks > 0)
+                    {
+                        float elapsed = (laserTicks - 1) * .05f;
+                        float duration = attack.LaserSweepTime + attack.LaserHoldTime;
+                        Require(elapsed >= duration - .001f && elapsed <= duration + .051f, "Sweep and hold duration");
+                        laser = true;
                     }
                     var landing = GameObject.Find("Stomp landing");
                     if (landing && landing!=lastStomp) { stomps++; lastStomp=landing; }
@@ -493,7 +523,7 @@ namespace WesternLemegeton.EditorTools
             game.Hero.transform.position = saved;
         }
 
-        static void CheckLaserFan(Transform pattern, JasperPhaseOne attack, bool firing)
+        static void CheckLaserFan(Transform pattern, JasperPhaseOne attack, bool firing, float progress)
         {
             var lines = pattern.GetComponentsInChildren<LineRenderer>();
             var beams = lines.Where(l => l.name == "Diagonal laser").OrderBy(l => l.GetPosition(0).x).ToArray();
@@ -510,7 +540,7 @@ namespace WesternLemegeton.EditorTools
                 var floor = warnings[i].GetPosition(0);
                 var end = warnings[i].GetPosition(1);
                 var delta = end - floor;
-                float degrees = Mathf.Atan2(delta.x, -delta.z) * Mathf.Rad2Deg;
+                float degrees = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
                 Require(warnings[i].enabled && beams[i].enabled == firing, "Warning before simultaneous fire");
                 Require(Mathf.Approximately(beams[i].startWidth, attack.LaserVisualWidth) &&
                     Mathf.Approximately(beams[i].endWidth, attack.LaserVisualWidth) &&
@@ -518,7 +548,11 @@ namespace WesternLemegeton.EditorTools
                     Mathf.Approximately(warnings[i].endWidth, attack.LaserHitWidth), "Independent laser and damage strip widths");
                 Require(start.y > floor.y && ProjectileSpace.Ground(start) == ProjectileSpace.Ground(floor) &&
                     beams[i].GetPosition(1) == end, "Airborne laser matches its ground warning");
-                Require(delta.z < 0 && Mathf.Abs(degrees - expected * scale) < .01f, "Configured laser angle");
+                // 12시에서 시작해 왼쪽은 반시계, 오른쪽과 홀수 중앙 줄은 시계 방향으로 돈다.
+                float side = i * 2 < beams.Length - 1 ? -1f : 1f;
+                float target = side * (180f - Mathf.Abs(expected * scale));
+                Require(delta.sqrMagnitude > 0 && Mathf.Abs(Mathf.DeltaAngle(degrees, target * progress)) < .01f,
+                    "Northward start, mirrored rotation and fixed final angles");
                 expected += (i + 1) * 2 == beams.Length ? attack.LaserCenterGap : attack.LaserAngleStep;
             }
         }

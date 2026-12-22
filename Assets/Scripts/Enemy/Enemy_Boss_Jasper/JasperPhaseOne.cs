@@ -66,6 +66,9 @@ namespace WesternLemegeton
         int rotation, summonsLeft;
         bool showPillarGoal, trueGroggyUsed, fakeGroggyUsed, inGroggy;
         const float DeckHeight = 1.1f;
+        const float ApparitionHeight = DeckHeight + 1.6f;
+        const float SweepHeight = 1.1f;
+        Vector2 ApparitionHome => perch + Vector2.right * 3f;
         // PaperCard는 원본 스프라이트 순서의 10배로 그린다. 월드 예고선도 같은 전경 순서를 쓴다.
         const int FeatherSpriteOrder = 1200;
         Vector2 Position => transform.position;
@@ -103,6 +106,7 @@ namespace WesternLemegeton
             transform.position = perch;
             Lift(DeckHeight);
             field.BuildPlatform(half, perch);
+            field.MoveApparition(ApparitionHome, ApparitionHeight);
             for (int i=0; i<4; i++)
             {
                 var pillar = JasperField.Group("Jasper pillar " + (i+1), field.Platform).gameObject.AddComponent<JasperPillar>();
@@ -130,7 +134,11 @@ namespace WesternLemegeton
                 if (showPillarGoal) { game.Tell("북벽의 기둥 3개를 파괴하세요."); showPillarGoal = false; }
                 transform.position = perch;
                 if (BrokenPillars >= 3) BeginDescent();
-                else TickSummons();
+                else
+                {
+                    field.FlapWings(dt);
+                    TickSummons();
+                }
             }
             else if (Phase == JasperPhase.Ground)
             {
@@ -302,6 +310,17 @@ namespace WesternLemegeton
         // 1페이즈는 환영만, 2페이즈는 본체가 같은 방식으로 예고한 가로 구간을 통과한다.
         IEnumerator<float> Sweep(bool useBody)
         {
+            // 1페이즈는 환영만 움직이고, 2페이즈는 제스퍼 본체가 같은 경로로 비행한다.
+            Vector2 home = useBody ? Position : ApparitionHome;
+            float restHeight = useBody ? 0f : ApparitionHeight;
+            for (float t = 0; t < 1;)
+            {
+                t = Mathf.Min(1, t + dt / Mathf.Max(.05f, SweepTakeoffTime));
+                MoveFlyer(useBody, home, restHeight + AboveScreenHeight(useBody) * t);
+                yield return 0;
+            }
+
+            // 화면 위로 사라진 뒤에만 헌터가 있는 줄을 확정한다.
             float width = useBody ? 4.8f : 2.6f;
             JasperHitArea.SweepLane(Rules.RoomOrigin, Rules.RoomHalfSize, game.Pos.y, width, Random.value < .5f,
                 out var from, out var to);
@@ -312,15 +331,11 @@ namespace WesternLemegeton
             for (float elapsed=0;elapsed<leadTime;)
             {
                 elapsed = Mathf.Min(leadTime,elapsed+dt);
-                if (useBody) Lift(AboveScreenHeight());
-                else field.FlyApparition(from,elapsed/leadTime);
+                MoveFlyer(useBody, home, restHeight + AboveScreenHeight(useBody));
                 yield return 0;
             }
-            if (useBody)
-            {
-                using (var entry = FlyPastEdge(from, -direction, true))
-                    while (entry.MoveNext()) yield return entry.Current;
-            }
+            using (var entry = FlyPastEdge(from, -direction, true, useBody))
+                while (entry.MoveNext()) yield return entry.Current;
             warning.color = new Color(.72f,.24f,.94f,.28f);
             float duration = length / (useBody ? 36 : 23);
             Vector2 last = from;
@@ -330,8 +345,7 @@ namespace WesternLemegeton
             {
                 t = Mathf.Min(duration,t+dt);
                 Vector2 next = Vector2.Lerp(from,to,t/duration);
-                if (useBody) transform.position = next;
-                else field.FlyApparition(next,t/duration);
+                MoveFlyer(useBody, next, SweepHeight);
                 if (!struck && JasperHitArea.Strip(game.Pos,last-direction*.25f,direction,(next-last).magnitude+.5f,width))
                 { game.Hero.Hurt(SweepDamage,CrowdControl); struck = true; }
                 JasperHitArea.DamageEnemies(game,owner,SweepDamage,
@@ -339,11 +353,20 @@ namespace WesternLemegeton
                 last = next;
                 yield return 0;
             }
-            if (useBody)
+            warning.gameObject.SetActive(false);
+            using (var exit = FlyPastEdge(to, direction, false, useBody))
+                while (exit.MoveNext()) yield return exit.Current;
+
+            // 반대편 화면 밖에서 출발점 위로 돌아온 다음 대기 높이까지 내려온다.
+            MoveFlyer(useBody, home, restHeight);
+            float height = AboveScreenHeight(useBody);
+            MoveFlyer(useBody, home, restHeight + height);
+            yield return 0;
+            for (float t = 0; t < 1;)
             {
-                warning.gameObject.SetActive(false);
-                using (var exit = FlyPastEdge(to, direction, false))
-                    while (exit.MoveNext()) yield return exit.Current;
+                t = Mathf.Min(1, t + dt / Mathf.Max(.05f, SweepLandingTime));
+                MoveFlyer(useBody, home, restHeight + height * (1 - Mathf.SmoothStep(0, 1, t)));
+                yield return 0;
             }
         }
 
@@ -370,6 +393,7 @@ namespace WesternLemegeton
         void BeginDescent()
         {
             EndPattern();
+            field.HideApparition();
             Phase = JasperPhase.Descending;
             Motion = JasperMotionState.Descend;
             field.Platform.gameObject.SetActive(false);

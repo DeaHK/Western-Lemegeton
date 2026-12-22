@@ -10,6 +10,12 @@ namespace WesternLemegeton
     {
         internal enum RoomType { Town, NonCombat, Combat, Boss }
 
+        // 자동 구도에 더할 화면 기준 좌우(X), 상하(Y), 거리(Z)를 연출 중에도 읽는다.
+        internal interface IFrameOffsets
+        {
+            Vector3 FrameOffsets { get; }
+        }
+
         [System.Serializable]
         struct RoomView
         {
@@ -335,6 +341,13 @@ namespace WesternLemegeton
             Vector3 extendedBottom = bottom - viewCamera.transform.up * extraHeight;
             focus = (top + extendedBottom) * .5f;
             distance = Mathf.Max(29f, Mathf.Max(Fit(top - focus, width, tangent), Fit(extendedBottom - focus, width, tangent)));
+            // 방 크기와 UI 여백 계산을 마친 뒤 보정해야 중심을 옮겨도 배율이 유지된다.
+            if (frameOwner is IFrameOffsets settings)
+            {
+                Vector3 offset = settings.FrameOffsets;
+                focus += viewCamera.transform.right * offset.x + viewCamera.transform.up * offset.y;
+                distance = Mathf.Max(viewCamera.nearClipPlane + .1f, distance + offset.z);
+            }
             viewCamera.transform.position = Vector3.Lerp(start, focus - viewCamera.transform.forward * distance,
                 Mathf.SmoothStep(0f, 1f, blend));
         }

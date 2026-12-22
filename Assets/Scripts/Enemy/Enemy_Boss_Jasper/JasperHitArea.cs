@@ -48,13 +48,12 @@ namespace WesternLemegeton
             return along >= 0 && along <= length && Mathf.Abs(across) <= width * .5f;
         }
 
-        // 빔의 이동을 뺀 헌터의 선분이 폭을 통과한 시각(0~1)과 광선 위 거리를 구한다.
-        internal static bool BeamContact(Vector2 from,Vector2 to,Vector2 direction,float reach,float width,
-            out float time,out float along)
+        // 각 시점의 빔 방향을 X축으로 삼아 상대 위치를 구하면 정지한 대상도 회전에 맞을 수 있다.
+        internal static bool BeamContact(Vector2 from, Vector2 to, Vector2 fromDirection, Vector2 toDirection,
+            float reach, float width, out float time, out float along)
         {
-            Vector2 side = Vector2.Perpendicular(direction);
-            Vector3 a = new Vector3(Vector2.Dot(from,direction),Vector2.Dot(from,side),0);
-            Vector3 b = new Vector3(Vector2.Dot(to,direction),Vector2.Dot(to,side),0);
+            Vector3 a = new Vector3(Vector2.Dot(from,fromDirection),Vector2.Dot(from,Vector2.Perpendicular(fromDirection)),0);
+            Vector3 b = new Vector3(Vector2.Dot(to,toDirection),Vector2.Dot(to,Vector2.Perpendicular(toDirection)),0);
             Vector3 delta = b-a;
             float length = delta.magnitude;
             bool hit = ProjectileSpace.RayBox(new Ray(a,delta.normalized),new Vector3(0,-width*.5f,-1),
