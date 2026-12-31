@@ -363,27 +363,32 @@ namespace WesternLemegeton
         public bool TryDodge(Vector2 direction)
         {
             if (Tether && Tether.IsBound) return false;
-            if (!Dungeon.I.Running || Stunned || ActionLocked || DashCd > 0 || direction.sqrMagnitude == 0) return false;
+            if (!Dungeon.I.Running || Stunned || ActionLocked || direction.sqrMagnitude == 0) return false;
+            bool extraDodge = DashCd > 0;
+            if (extraDodge && (dashTime > 0 || !Dungeon.I.Seals.TryUseExtraDodge())) return false;
             FinishSkill();
             CancelBasic();
             PresentationSequence++;
             dashDirection = direction.normalized;
             dashTime = .19f;
-            DashCd = Mathf.Max(0, Dungeon.I.PassiveStats.Evaluate(StigmaStats.DashCooldown, 2.5f));
+            // 추가 회피는 돌고 있던 재사용 대기를 다시 늘리지 않습니다.
+            if (!extraDodge) DashCd = Mathf.Max(0, Dungeon.I.PassiveStats.Evaluate(StigmaStats.DashCooldown, 2.5f)) * Dungeon.I.Seals.DodgeCooldownScale;
             invulnerable = 2;
             buffer = 0;
+            Dungeon.I.Seals.Dodged();
             Ink.Burst(transform.position, Ink.Cyan);
             return true;
         }
 
         private void TickDash(float dt)
         {
-            float travel = Mathf.Min(dashTime, dt) * 15;
+            float travel = Mathf.Min(dashTime, dt) * 15 * Dungeon.I.Seals.DodgeDistanceScale;
             dashTime = Mathf.Max(0, dashTime - dt);
             int steps = Mathf.Max(1, Mathf.CeilToInt(travel / .25f));
             for (int n = 0; n < steps; n++)
             {
                 transform.position = Rules.ResolveDash(transform.position, (Vector2)transform.position + dashDirection * travel / steps, .38f);
+                Dungeon.I.Seals.DodgeThrough(transform.position);
             }
             if (dashTime <= 0) transform.position = Rules.OutsideCover(transform.position, .38f);
         }
@@ -392,14 +397,14 @@ namespace WesternLemegeton
 
         #region Health / Damage / Invulnerability
 
-        private float EvaluateOutgoingDamage(float baseDamage, float extraCritChance)
+        private float EvaluateOutgoingDamage(Enemy target, float baseDamage, float extraCritChance, bool guaranteedCritical)
         {
             var stats = Dungeon.I.PassiveStats;
-            float damage = stats.Evaluate(WesternPassiveStatKeys.PlayerAttack, baseDamage);
+            float damage = stats.Evaluate(WesternPassiveStatKeys.PlayerAttack, baseDamage + Dungeon.I.Seals.TargetAttack(target));
             float chance = stats.GetRawBonus(WesternPassiveStatKeys.CriticalRate) + extraCritChance;
-            if (chance > 0 && UnityEngine.Random.value < chance)
+            if (guaranteedCritical || (chance > 0 && UnityEngine.Random.value < chance))
                 damage *= stats.Evaluate(WesternPassiveStatKeys.CriticalDamage, 1.5f);
-            return damage;
+            return Dungeon.I.Seals.TargetDamage(target, damage);
         }
 
         public void Hit(Enemy e, float damage, int stage = 0, long attack = 0, bool isSkill = false, float extraCritChance = 0)
@@ -411,7 +416,10 @@ namespace WesternLemegeton
             bool chain = stage > 0 && tracker.Hit(e.GetInstanceID(), stage, attack, g.RunTime);
             // Mark before damage; offer links and combo follow-ups after damage.
             g.Crow.Mark(e);
-            g.Stigmas.Combat.Hit(e, StigmaOwner.Player, isSkill ? StigmaAttackKind.Skill : StigmaAttackKind.Basic, EvaluateOutgoingDamage(damage, extraCritChance));
+            float healthBefore = e.Hp;
+            g.Stigmas.Combat.Hit(e, StigmaOwner.Player, isSkill ? StigmaAttackKind.Skill : StigmaAttackKind.Basic,
+                EvaluateOutgoingDamage(e, damage, extraCritChance, g.Seals.GuaranteesCritical(attack, isSkill)));
+            g.Seals.PlayerHit(e, healthBefore - e.Hp, stage, attack, isSkill);
             DamageEvents++;
             HitCombo++;
             hitTime = 3;
@@ -431,15 +439,28 @@ namespace WesternLemegeton
             bool applyControl = CanReceiveCrowdControl(crowdControl);
             bool applyDamage = invulnerable <= 0 || (!useHitInvulnerability && crowdControl < 2);
             if (!applyDamage && !applyControl) return;
+            var seals = Dungeon.I.Seals;
+            bool protectedHealth = DebugHealthProtected || TrainingDamageProtection;
+            if (applyDamage && !protectedHealth)
+            {
+                if (seals.IgnoresDamage) return;
+                // 보호막·잔상은 한 번의 공격을 막습니다. 매초 들어오는 지속 피해에는 소모하지 않습니다.
+                if (useHitInvulnerability && seals.TryBlock(out float safeSeconds))
+                {
+                    invulnerable = Mathf.Max(invulnerable, safeSeconds);
+                    return;
+                }
+            }
             // 체력 보호 모드에서도 이후 피격 연출·경직·일반 피격 무적은 그대로 실행합니다.
-            if (applyDamage && !DebugHealthProtected && !TrainingDamageProtection)
-                Hp = Mathf.Max(0, Hp - BonusHp.Absorb(damage));
+            if (applyDamage && !protectedHealth)
+                Hp = Mathf.Max(0, Hp - BonusHp.Absorb(damage * seals.DamageTakenScale));
             if (Dungeon.I.Stigmas)
             {
                 if (applyControl) hitStun = Mathf.Max(hitStun, Dungeon.I.PassiveStats.Evaluate(StigmaStats.HitStun, Dungeon.I.Stigmas.Database.Rules.BaseHitStunSeconds));
                 Dungeon.I.Stigmas.Combat?.SyncShieldBuff();
             }
             if (useHitInvulnerability && applyDamage) invulnerable = 1;
+            if (useHitInvulnerability && applyDamage && Hp > 0) seals.Hurt();
             Ink.Burst(transform.position, Ink.Red, 12);
             Dungeon.I.Sound();
             if (Hp <= 0) Dungeon.I.BeginDeath();
@@ -480,6 +501,7 @@ namespace WesternLemegeton
             basicTime += dt;
             if (!basicPending || basicTime < basicDuration * .26f) return;
             basicPending = false;
+            Dungeon.I.Seals.BasicSwing(basicId);
             bool finisher = basicStage == 4;
             var g = Dungeon.I;
             if (basicWeapon == 0)
@@ -736,7 +758,7 @@ namespace WesternLemegeton
 
         private void FinishSkill()
         {
-            if (skill != 0) cds[skillWeapon, skillSlot] = 8 * skillCooldownMultiplier;
+            if (skill != 0) cds[skillWeapon, skillSlot] = 8 * skillCooldownMultiplier * Dungeon.I.Seals.SkillCooldownScale;
             skill = 0;
             skillCooldownMultiplier = 1;
         }
@@ -891,6 +913,12 @@ namespace WesternLemegeton
         #region Utility / Query / Shared timing
 
         public float Cooldown(int weapon, int slot) => cds[weapon, slot];
+
+        internal void ReduceSkillCooldowns(float seconds)
+        {
+            for (int w = 0; w < 2; w++)
+                for (int s = 0; s < 2; s++) cds[w, s] = Mathf.Max(0, cds[w, s] - seconds);
+        }
 
         // Shared deterministic stepping also lets the executable checks verify real collision timing.
         internal void AdvanceCombat(float dt, Vector2 move)

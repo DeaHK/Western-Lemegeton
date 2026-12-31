@@ -10,17 +10,28 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
-  m_Name: WanderII
+  m_Name: MoveToAttack
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1006
+  passiveID: 1122
   passiveIconResource: WaterIcon
   icon: {fileID: 0}
-  nameStringKey: "인장 · 방랑의 부적 II"
-  descriptionStringKey: "이동 속도 +10%"
-  rarity: 0
-  statType: Move
-  category: 0
-  value: 10
-  hasValue: 1
-  valueType: 2
-  scriptName: 
+  nameStringKey: "인장 · 빠른 만큼"
+  descriptionStringKey: "기본보다 빠른 이동 속도 2%마다 공격력 +2"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/MoveToAttack
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters:
+  - Key: per
+    Value: 2
+    Stacks: 0
+    Amplified: 0
+  - Key: attack
+    Value: 2
+    Stacks: 1
+    Amplified: 1

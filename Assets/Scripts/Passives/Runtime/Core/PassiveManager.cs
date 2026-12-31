@@ -128,6 +128,10 @@ namespace WesternLemegeton.Passives
             return AcquirePassive(passive, source);
         }
 
+        // 중첩 불가 인장은 이미 가지고 있으면 다시 얻을 수 없습니다.
+        public bool CanAcquire(PassiveSO passive) =>
+            passive != null && (passive.Stackable || !HasPassive(passive.PassiveID));
+
         public PassiveAcquireResult AcquirePassive(PassiveSO passive, PassiveAcquisitionSource source)
         {
             if (!Enum.IsDefined(typeof(PassiveAcquisitionSource), source))
@@ -136,6 +140,9 @@ namespace WesternLemegeton.Passives
                 return FailedAcquisition(source, "A PassiveSO with a positive PassiveID is required.");
             if (runtimeContext == null || effectContext == null)
                 return FailedAcquisition(source, "PassiveManager has not been initialized by Awake.");
+
+            if (!CanAcquire(passive))
+                return FailedAcquisition(source, "중첩할 수 없는 인장입니다 · 이미 보유 중", 1);
 
             PassiveAcquireResult result;
             if (TryGetPassive(passive.PassiveID, out PassiveInstance instance))
@@ -299,6 +306,11 @@ namespace WesternLemegeton.Passives
             );
         }
 
+        // 한 개만 버립니다. 마지막 한 개였다면 인장 자체를 제거합니다.
+        public bool RemovePassiveStack(int passiveID) =>
+            TryGetPassive(passiveID, out PassiveInstance passive) &&
+            (passive.Stack > 1 ? AddPassiveStack(passiveID, -1) : RemovePassive(passiveID));
+
         public bool SetPassiveStack(int passiveID, int stack)
         {
             if (!activePassives.TryGetValue(passiveID, out ActivePassive active))
@@ -447,6 +459,9 @@ namespace WesternLemegeton.Passives
                 );
                 return false;
             }
+
+            // 인장 효과는 SealEffects가 보유 목록을 읽어 실행하므로 여기서는 보유만 확정합니다.
+            if (SealKeys.IsSeal(passive.ScriptName)) return true;
 
             if (EffectRegistry == null)
             {

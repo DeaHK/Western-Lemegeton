@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
   m_Name: BlackBeak
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1008
+  passiveID: 1012
   passiveIconResource: RavenPortrait
   icon: {fileID: 0}
-  nameStringKey: "인장 · 검은 부리"
+  nameStringKey: "인장 · 까마귀 쎔"
   descriptionStringKey: "까마귀 공격력 +5"
   rarity: 0
   statType: CrowATK
@@ -24,3 +24,6 @@ MonoBehaviour:
   hasValue: 1
   valueType: 1
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

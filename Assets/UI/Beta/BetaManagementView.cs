@@ -94,8 +94,11 @@ namespace WesternLemegeton
             pageInfo.text=$"획득 인장 {items.Count}종   ·   {page+1} / {pages}";
             previous.interactable=page>0; next.interactable=page+1<pages;
             details.text=items.Count==0 ? "표시할 인장이 없습니다." :
-                $"인장 상세\n\n{items[selected].Data.NameStringKey}\n{Rarity(items[selected])} · {items[selected].Stack}중첩\n\n{items[selected].Data.DescriptionStringKey}\n\n현재 효과\n{GameUIView.AppliedEffect(items[selected])}\n\n획득 시 자동 적용";
+                $"인장 상세\n\n{items[selected].Data.NameStringKey}\n{Rarity(items[selected])} · {items[selected].Stack}중첩\n\n{items[selected].Data.DescriptionStringKey}{CurrentEffect(items[selected])}\n\n획득 시 자동 적용{(items[selected].Data.Stackable ? "" : " · 중첩 불가")}";
         }
+
+        static string CurrentEffect(PassiveInstance item) =>
+            item.Category == PassiveCategory.Flat ? "\n\n현재 효과\n" + GameUIView.AppliedEffect(item) : "";
 
         static string Rarity(PassiveInstance item) => item.Rarity switch {
             SealRarity.Common => "일반", SealRarity.Uncommon => "희귀", SealRarity.Rare => "레어", _ => "전설" };

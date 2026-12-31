@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
+  m_Name: Cycle
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
+  passiveID: 1136
+  passiveIconResource: BarrageIcon
+  icon: {fileID: 0}
+  nameStringKey: "인장 · 사이클"
+  descriptionStringKey: "바로 옆 칸의 발동형 인장이 25% 확률로 한 번 더 발동 (재사용 대기 30초)"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/Cycle
+  singleOnly: 1
+  sealModifiers: []
+  sealParameters:
+  - Key: chance
+    Value: 25
+    Stacks: 0
+    Amplified: 0
+  - Key: cooldown
+    Value: 30
+    Stacks: 0
+    Amplified: 0

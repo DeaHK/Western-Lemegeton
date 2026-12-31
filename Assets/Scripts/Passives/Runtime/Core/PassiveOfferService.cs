@@ -47,7 +47,7 @@ namespace WesternLemegeton.Passives
             bool useSeals = source == PassiveAcquisitionSource.EntranceChoice || shopSeals;
             foreach (var passive in useSeals ? Seals : manager.Database.Passives)
             {
-                if (!passive || (useSeals ? passive.Rarity != PassiveRarity.Common : !IsOfferCandidate(passive))) continue;
+                if (!passive || (useSeals ? passive.Rarity != PassiveRarity.Common || !manager.CanAcquire(passive) : !IsOfferCandidate(passive))) continue;
                 if (!ids.Add(passive.PassiveID))
                 {
                     Debug.LogError($"Duplicate PassiveID {passive.PassiveID} in offer database.", this);

@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
   m_Name: Fortune
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1011
-  passiveIconResource: BulletIcon
+  passiveID: 1005
+  passiveIconResource: ShotIcon
   icon: {fileID: 0}
   nameStringKey: "인장 · 행운의 부적"
-  descriptionStringKey: "치명타 확률 +10%p"
+  descriptionStringKey: "치명타 확률 +10%"
   rarity: 0
   statType: CritRate
   category: 0
@@ -24,3 +24,6 @@ MonoBehaviour:
   hasValue: 1
   valueType: 1
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

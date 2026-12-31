@@ -85,6 +85,7 @@ namespace WesternLemegeton
         public ExplorationRoom[] Rooms { get; private set; }
         public ExplorationRoom CurrentRoom => IsTown || Rooms == null ? null : Rooms[MapIndex];
         public ExplorationRoomKind CurrentKind => IsTown ? ExplorationRoomKind.Combat : Progress.KindAt(MapIndex);
+        public SealEffects Seals { get; private set; }
         public Vector2 Pos => Hero.transform.position;
         public Vector2 RoomCenter => InBossTrial ? TrialCenter : InsideHouse ? HouseCenter : InPractice ? practiceRoom.Center : IsTown && Scene.Hirva ? Scene.Hirva.Center : CurrentRoom != null ? CurrentRoom.Center : Vector2.zero;
         public Vector2 LocalPos => Pos - RoomCenter;
@@ -133,6 +134,8 @@ namespace WesternLemegeton
             if (!Passives.Database || !GetComponent<PassiveRuntimeContext>() ||
                 GetComponent<PassiveRuntimeContext>().DefaultFlatStatTarget != PassiveStats)
                 throw new System.InvalidOperationException("Assign the passive database and Game_Systems flat stat target.");
+            Seals = gameObject.AddComponent<SealEffects>();
+            Seals.Initialize(this);
             hud = GetComponent<GameHUD>();
             Application.targetFrameRate = 120;
             Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
@@ -384,6 +387,7 @@ namespace WesternLemegeton
             ClearTransient();
             ActivateRoomLayout();
             PlaceActorsAtRoomEntry(from);
+            Seals.EnterRoom(from < 0, CurrentKind == ExplorationRoomKind.Sigil, Room * 10 + MapIndex);
             BeginRoomContent(from);
         }
 
@@ -744,6 +748,7 @@ namespace WesternLemegeton
         private void CompleteCombatRoom()
         {
             FadeHostileBullets();
+            Seals.RoomCleared();
             Hero.Hp = Mathf.Min(Hero.MaxHealth, Hero.Hp + 18);
             State = RunState.Exit;
             Tell(Progress.SegmentComplete ? (UsesGeneratedStage ? "여섯 방 정리 완료 · 출구 표식에서 F 키" : "여섯 방 정리 완료 · 출구방의 동쪽 문에서 F 키") : "전투방 정리 완료 · 열린 문으로 다음 방을 탐험하세요");

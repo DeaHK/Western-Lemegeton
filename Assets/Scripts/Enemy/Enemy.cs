@@ -347,10 +347,11 @@ namespace WesternLemegeton
                 if (!SuppressLoot)
                 {
                     var rules = Dungeon.I.Stigmas.Database.Rules;
-                    Dungeon.I.Wallet.Add(Kind == 3 ? rules.BossCopper : rules.EnemyCopper);
+                    Dungeon.I.Wallet.Add(Dungeon.I.Seals.Copper(Kind == 3 ? rules.BossCopper : rules.EnemyCopper));
                 }
                 if (triggerOwnerEffects) Dungeon.I.Stigmas.Combat?.Killed(lastDamageOwner, slowedAtDeath);
             }
+            if (triggerOwnerEffects) Dungeon.I.Seals.Killed(this);
             warning.enabled = false;
             Ink.Burst(transform.position, Ink.Red, 14);
             Destroy(gameObject);
@@ -458,6 +459,9 @@ namespace WesternLemegeton
         }
         public float HomingDegreesPerSecond;
         internal System.Func<Enemy, bool> EnemyHitFilter;
+        // '관통' 인장: 이미 맞힌 적은 지나치고 뒤쪽 적까지 계속 날아갑니다.
+        System.Collections.Generic.HashSet<Enemy> pierced;
+        bool CanHit(Enemy enemy) => (pierced == null || !pierced.Contains(enemy)) && (EnemyHitFilter == null || EnemyHitFilter(enemy));
         public Vector3 WorldPosition => worldPosition;
         public Vector3 WorldVelocity => worldVelocity;
 
@@ -533,8 +537,8 @@ namespace WesternLemegeton
             }
             Vector3 next = worldPosition + worldVelocity * dt;
             // 프레임 사이 전체 경로를 검사하므로 빠른 탄환도 몸통/얇은 벽을 건너뛰지 않습니다.
-            if (ProjectileSpace.Sweep(game, worldPosition, next, hostile, hostile ? .125f : .05f,
-                out var impact, out var enemy, out bool hunter, northLimit, EnemyHitFilter))
+            while (ProjectileSpace.Sweep(game, worldPosition, next, hostile, hostile ? .125f : .05f,
+                out var impact, out var enemy, out bool hunter, northLimit, pierced == null ? EnemyHitFilter : CanHit))
             {
                 worldPosition = impact; Show();
                 SkillEffects.WorldImpact(impact, hostile ? Ink.Red : Ink.Gold);
@@ -542,7 +546,15 @@ namespace WesternLemegeton
                 else if (enemy)
                 {
                     if (hostile) enemy.TakeEnvironmentDamage(damage);
-                    else game.Hero.Hit(enemy, damage, stage, attackId);
+                    else
+                    {
+                        game.Hero.Hit(enemy, damage, stage, attackId);
+                        if (game.Seals.Pierces)
+                        {
+                            pierced ??= new System.Collections.Generic.HashSet<Enemy>();
+                            if (pierced.Add(enemy)) continue;
+                        }
+                    }
                 }
                 Destroy(gameObject); return;
             }

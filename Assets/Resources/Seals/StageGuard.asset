@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
+  m_Name: StageGuard
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
+  passiveID: 1104
+  passiveIconResource: NatureIcon
+  icon: {fileID: 0}
+  nameStringKey: "인장 · 딴딴해짐"
+  descriptionStringKey: "획득 시 최대 체력의 40% 회복, 스테이지 입장 후 10초간 받는 피해 10% 감소"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/StageGuard
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters:
+  - Key: heal_percent
+    Value: 40
+    Stacks: 0
+    Amplified: 1
+  - Key: seconds
+    Value: 10
+    Stacks: 0
+    Amplified: 0
+  - Key: reduce
+    Value: 10
+    Stacks: 0
+    Amplified: 1

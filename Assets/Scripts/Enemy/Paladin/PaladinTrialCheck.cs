@@ -102,7 +102,7 @@ namespace WesternLemegeton
             Check(game.TryTravel() && game.TrialBoss.GetComponent<LoganBossAttack>(),"selected Logan enters arena");
             Check(Array.Exists(game.GetComponents<AudioSource>(),s=>s.loop && s.clip && s.clip.name=="SanctuaryHymn"),
                 "Logan keeps the existing sanctuary music");
-            Check(game.Hero.TrainingDamageProtection && game.Passives.Count == game.PassiveOffers.Seals.Count &&
+            Check(game.Hero.TrainingDamageProtection && game.Passives.Count == game.PassiveOffers.Seals.Count - 2 &&
                 game.Wallet.Copper > 0, "training loadout carries into combat");
             game.Hero.BonusHp.SetSource("trial-check",15);
             game.Hero.BonusHp.Grant("trial-check",15);
@@ -376,7 +376,7 @@ namespace WesternLemegeton
             while(!knight.SecondPhase) yield return null;
             yield return null;
             Check(game.State==RunState.Combat && knight.Hp==knight.UnjudgedHealth && game.TrialBossName=="심판받지 못한 자" &&
-                label.text==game.TrialBossName,"armor transition starts second health bar and renames the boss");
+                label.text==game.TrialBossName+"  ·  100%","armor transition starts second health bar and renames the boss");
             Check(music.isPlaying && music.clip==knight.IdentityMusic && music.clip.name=="The_identity" &&
                 !intro.isPlaying && music.volume<.03f,"phase two uses the identity recording with matched music gain");
             Check(GameObject.Find("Sanctuary Arena").GetComponent<TrialInterior>().Dusk == 1,
@@ -551,16 +551,23 @@ namespace WesternLemegeton
             var root = GameObject.Find("Training stations").transform;
             // Only the trial gallery lays out seal plates; the weapon room has the three utilities alone.
             bool seals = game.InTrialGallery;
-            Check(root.childCount == (seals ? game.PassiveOffers.Seals.Count : 0) + 3, "one station per seal and three utilities");
-            if (seals) foreach (var seal in game.PassiveOffers.Seals)
+            Check(root.childCount == (seals ? 1 : 0) + 3, "seal page and three utilities");
+            var ordered = new System.Collections.Generic.List<WesternLemegeton.Passives.PassiveSO>(game.PassiveOffers.Seals);
+            ordered.Sort((a,b) => a.PassiveID.CompareTo(b.PassiveID));
+            if (seals) for (int i = 0; i < ordered.Count; i++)
             {
-                var plate = root.Find(seal.NameStringKey.Replace("인장 · ",""));
+                var seal = ordered[i];
+                if (i > 0 && i % 12 == 0) game.TurnSealPage(1);
+                var plate = root.Find("Seal page/" + SealEffects.ShortName(seal));
                 var point = (Vector2)plate.position;
                 Check(Vector2.Distance(Rules.OutsideCover(point),point)<.02f, "accessible " + seal.name);
                 game.Hero.transform.position = point + Vector2.down * .3f;
                 Check(game.AtTrainingInteraction && game.UseTrainingStation() && game.UseTrainingStation() &&
-                    game.Passives.TryGetPassive(seal.PassiveID,out var owned) && owned.Stack == 2,
+                    game.Passives.TryGetPassive(seal.PassiveID,out var owned) && owned.Stack == (seal.Stackable ? 2 : 1),
                     "repeat grant " + seal.name);
+                // 즉시 소모되는 두 인장은 이후 전투 검사의 보유 목록을 무작위로 바꾸지 않도록 치웁니다.
+                if (seal.ScriptName == WesternLemegeton.Passives.SealKeys.Reroll ||
+                    seal.ScriptName == WesternLemegeton.Passives.SealKeys.Print) game.Passives.RemovePassive(seal.PassiveID);
             }
             game.Hero.transform.position = root.Find("동전 +10,000").position;
             int before = game.Wallet.Copper;

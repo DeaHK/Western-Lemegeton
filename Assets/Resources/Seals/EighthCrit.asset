@@ -10,17 +10,24 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
-  m_Name: StrengthII
+  m_Name: EighthCrit
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1002
-  passiveIconResource: BulletIcon
+  passiveID: 1106
+  passiveIconResource: ShotIcon
   icon: {fileID: 0}
-  nameStringKey: "인장 · 힘의 부적 II"
-  descriptionStringKey: "공격력 +15"
-  rarity: 0
-  statType: ATK
-  category: 0
-  value: 15
-  hasValue: 1
-  valueType: 1
-  scriptName: 
+  nameStringKey: "인장 · 치명타 고정"
+  descriptionStringKey: "기본 공격 8타마다 무조건 치명타"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/EighthCrit
+  singleOnly: 1
+  sealModifiers: []
+  sealParameters:
+  - Key: attacks
+    Value: 8
+    Stacks: 0
+    Amplified: 0

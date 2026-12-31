@@ -359,6 +359,9 @@ namespace WesternLemegeton
 
         internal static string AppliedEffect(PassiveInstance item)
         {
+            // 조건부 인장은 숫자 하나로 표현할 수 없으므로 설명과 중첩 수를 보여 줍니다.
+            if (item.Category != PassiveCategory.Flat)
+                return item.Data.DescriptionStringKey + (item.Stack > 1 ? $" (×{item.Stack})" : "");
             string value = item.Value.ToString("+0.##;-0.##;0");
             string amount = value + (item.ValueType == PassiveValueType.Percent ? "%" : "");
             return item.StatType switch
@@ -368,6 +371,9 @@ namespace WesternLemegeton
                 "Move" => "이동 속도 " + amount,
                 "CrowATK" => "까마귀 공격력 " + amount,
                 "CrowRange" => "까마귀 탐색 반경 " + amount,
+                "PlayerAttackSpeed" => "공격 속도 " + amount,
+                "DodgeDistance" => "회피 거리 " + amount,
+                "CopperGain" => "구리동전 획득 " + amount,
                 "GunReload" => "장전 속도 " + amount,
                 "CritDamage" => "치명타 배율 " + value,
                 "CritRate" => $"치명타 확률 +{item.Value * 100:0.##}%p",
@@ -431,7 +437,9 @@ namespace WesternLemegeton
                 bool hasName = Element<Text>("CardName" + n);
                 Text("CardName" + n, offer.NameStringKey);
                 string detail = (hasName ? "" : offer.NameStringKey + "\n") + offer.DescriptionStringKey +
-                    "\n효과: " + offer.StatType + " " + SignedValue(offer.Value, offer.ValueType == PassiveValueType.Percent);
+                    // 인장 설명에는 이미 수치가 들어 있으므로 악마카드에만 덧붙입니다.
+                    (g.PassiveOffers.Seals.Contains(offer) ? "" :
+                        "\n효과: " + offer.StatType + " " + SignedValue(offer.Value, offer.ValueType == PassiveValueType.Percent));
                 if (g.Passives.TryGetPassive(offer.PassiveID, out var owned))
                     detail += $"\n보유 STACK {owned.Stack} → {(long)owned.Stack + 1}";
                 Text("CardEffect" + n, detail);

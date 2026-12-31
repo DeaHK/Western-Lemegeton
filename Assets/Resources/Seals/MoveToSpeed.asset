@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
+  m_Name: MoveToSpeed
+  m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
+  passiveID: 1123
+  passiveIconResource: WaterIcon
+  icon: {fileID: 0}
+  nameStringKey: "인장 · 공속이속"
+  descriptionStringKey: "이동 속도가 기본보다 20% 이상 높으면 공격 속도 +10%"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/MoveToSpeed
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters:
+  - Key: threshold
+    Value: 20
+    Stacks: 0
+    Amplified: 0
+  - Key: percent
+    Value: 10
+    Stacks: 1
+    Amplified: 1

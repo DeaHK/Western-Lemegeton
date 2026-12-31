@@ -10,17 +10,20 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
-  m_Name: WanderI
+  m_Name: AttackSpeed
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1005
-  passiveIconResource: WaterIcon
+  passiveID: 1008
+  passiveIconResource: BarrageIcon
   icon: {fileID: 0}
-  nameStringKey: "인장 · 방랑의 부적 I"
-  descriptionStringKey: "이동 속도 +5%"
+  nameStringKey: "인장 · 빨리 쏨"
+  descriptionStringKey: "공격 속도 +5%"
   rarity: 0
-  statType: Move
+  statType: PlayerAttackSpeed
   category: 0
   value: 5
   hasValue: 1
   valueType: 2
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

@@ -12,15 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
   m_Name: FarSight
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1009
+  passiveID: 1014
   passiveIconResource: RavenPortrait
   icon: {fileID: 0}
-  nameStringKey: "인장 · 먼 시선"
-  descriptionStringKey: "까마귀 일반 공격 탐색 반경 +1"
+  nameStringKey: "인장 · 까마귀 공격 범위 증가"
+  descriptionStringKey: "까마귀 공격 범위 +2"
   rarity: 0
   statType: CrowRange
   category: 0
-  value: 1
+  value: 2
   hasValue: 1
   valueType: 1
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

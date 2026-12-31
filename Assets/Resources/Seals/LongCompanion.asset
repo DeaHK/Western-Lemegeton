@@ -12,15 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
   m_Name: LongCompanion
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1012
+  passiveID: 1013
   passiveIconResource: RavenPortrait
   icon: {fileID: 0}
-  nameStringKey: "인장 · 긴 동행"
-  descriptionStringKey: "소환 +15초 · 까마귀 처치 공속 버프 +1초"
+  nameStringKey: "인장 · 까마귀 오래"
+  descriptionStringKey: "까마귀 지속 시간 +10초"
   rarity: 0
   statType: CrowDuration
   category: 0
-  value: 15
+  value: 10
   hasValue: 1
   valueType: 1
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

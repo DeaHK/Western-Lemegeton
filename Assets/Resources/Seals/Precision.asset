@@ -12,15 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
   m_Name: Precision
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1007
-  passiveIconResource: BulletIcon
+  passiveID: 1004
+  passiveIconResource: SlashIcon
   icon: {fileID: 0}
   nameStringKey: "인장 · 예리한 부적"
-  descriptionStringKey: "치명타 배율 +0.10 · 기본 배율 1.5"
+  descriptionStringKey: "치명타 피해 +6%"
   rarity: 0
   statType: CritDamage
   category: 0
-  value: 0.1
+  value: 0.06
   hasValue: 1
   valueType: 1
   scriptName: 
+  singleOnly: 0
+  sealModifiers: []
+  sealParameters: []

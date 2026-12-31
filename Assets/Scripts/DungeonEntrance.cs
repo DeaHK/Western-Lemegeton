@@ -66,7 +66,7 @@ namespace WesternLemegeton
                 int count = 0;
                 PassiveSO candidate = null;
                 foreach (var item in PassiveOffers.Seals)
-                    if (item && item.Rarity == row.Grade &&
+                    if (item && item.Rarity == row.Grade && Passives.CanAcquire(item) &&
                         UnityEngine.Random.Range(0, ++count) == 0) candidate = item;
                 if (!candidate) continue;
                 total += row.Weight;
@@ -300,6 +300,7 @@ namespace WesternLemegeton
             { Tell(result.Error); return true; }
             PassiveOffers.DismissOffers();
             entranceChoice = EntranceChoice.None;
+            Seals.EnterRoom(true, CurrentKind == ExplorationRoomKind.Sigil, Room * 10 + MapIndex);
             BeginRoomContent(-1);
             return true;
         }

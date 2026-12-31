@@ -10,17 +10,24 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fa51749e33fe3164f9de2cb9281e17cd, type: 3}
-  m_Name: LifeI
+  m_Name: Amplify
   m_EditorClassIdentifier: Assembly-CSharp::WesternLemegeton.Passives.PassiveSO
-  passiveID: 1003
-  passiveIconResource: NatureIcon
+  passiveID: 1137
+  passiveIconResource: SlamIcon
   icon: {fileID: 0}
-  nameStringKey: "인장 · 생명의 부적 I"
-  descriptionStringKey: "최대 체력 +50 · 현재 체력 회복 없음"
-  rarity: 0
-  statType: HP
-  category: 0
-  value: 50
-  hasValue: 1
-  valueType: 1
-  scriptName: 
+  nameStringKey: "인장 · 강화"
+  descriptionStringKey: "가장 먼저 얻은 인장의 효과 수치 40% 강화 (횟수·확률·조건 제외)"
+  rarity: 2
+  statType: 
+  category: 1
+  value: 0
+  hasValue: 0
+  valueType: 0
+  scriptName: Seal/Amplify
+  singleOnly: 1
+  sealModifiers: []
+  sealParameters:
+  - Key: percent
+    Value: 40
+    Stacks: 0
+    Amplified: 0

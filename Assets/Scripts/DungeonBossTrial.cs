@@ -39,7 +39,7 @@ namespace WesternLemegeton
         public bool InTrialGallery => trialRoom == TrialRoom.Gallery;
         internal bool InJudicatorArena => trialRoom == TrialRoom.Arena && trialBosses.Count > 0 &&
             trialBosses[selection].Prefab is PaladinEncounter;
-        bool AtBossSelector => InTrialGallery && (At(ArrowPoint(-1)) || At(ArrowPoint(1)));
+        bool AtBossSelector => InTrialGallery && (At(ArrowPoint(-1)) || At(ArrowPoint(1)) || SealPageStep != 0);
         public Enemy TrialBoss => trialComplete ? null : trialBoss;
         internal PaladinEncounter Judicator => trialBoss as PaladinEncounter;
         public string TrialBossName => Judicator && Judicator.SecondPhase ? "심판받지 못한 자" :
@@ -57,6 +57,7 @@ namespace WesternLemegeton
                 if (trialRoom == TrialRoom.Arena) return At(SouthGate) || trialComplete ? "남쪽 포탈 · F 시험실로 돌아가기" : "";
                 var station = NearbyTrainingStation();
                 if (station != null) return StationPrompt(station);
+                if (SealPageStep != 0) return $"G · 인장 페이지 넘기기  /  {SealPageCount}쪽 중 {sealPage + 1}쪽";
                 if (At(ArrowPoint(-1)) || At(ArrowPoint(1))) return "G · 보스 변경  /  " + TrialBossName;
                 if (At(NorthGate,2)) return "F · " + TrialBossName + " 전투 입장";
                 if (At(SouthGate)) return "F · 히르바로 돌아가기";
@@ -118,6 +119,8 @@ namespace WesternLemegeton
             State = next == TrialRoom.Gallery ? RunState.Exit : RunState.Combat;
             Hero.ResetAfterPractice();
             PlaceAt(TrialCenter + new Vector2(0,-4.6f));
+            // 시험 전투 입장도 스테이지 입장으로 취급해 입장형 인장을 바로 확인할 수 있습니다.
+            Seals.EnterRoom(next == TrialRoom.Arena, false, -1);
             trialInterior = trialRoot.AddComponent<TrialInterior>();
             Vector2 extent = InJudicatorArena ? PaladinArea.ArenaHalfSize : new Vector2(InTrialGallery ? TrainingHalfWidth : 15,9);
             trialInterior.Build(TrialCenter, InTrialGallery, extent, InJudicatorArena);
@@ -154,19 +157,8 @@ namespace WesternLemegeton
             trialPortrait = Ink.Shape("Selected boss portrait",root,PortraitPoint,Vector2.one,Color.white,-94);
             for (int direction=-1; direction<=1; direction+=2)
             {
-                var point = ArrowPoint(direction);
-                for (int y=-1; y<=1; y+=2)
-                    Ink.Shape("Selection arrow",root,point+new Vector2(0,y*.24f),new Vector2(.84f,.19f),
-                        Ink.Gold,-90,false,-direction*y*38);
-                var key=new GameObject("G - change boss").AddComponent<TextMesh>();
-                key.transform.SetParent(root,false);
-                key.transform.SetPositionAndRotation(PaperWorld.Point(GalleryCenter+point+Vector2.down*.94f,.05f),
-                    Quaternion.Euler(90,0,0));
-                key.anchor=TextAnchor.MiddleCenter;
-                key.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                key.fontSize=36; key.characterSize=.20f; key.text="G";
-                var ink=key.GetComponent<MeshRenderer>();
-                ink.sharedMaterial=key.font.material; ink.sortingOrder=-890;
+                DrawSelectionArrow(root,ArrowPoint(direction),direction);
+                DrawSelectionArrow(root,SealArrowPoint(direction),direction);
             }
             ShowTrialSelection();
             for (int i=0; i<TrialRacks.Length; i++)
@@ -176,6 +168,28 @@ namespace WesternLemegeton
             }
             BuildTrainingStations(root, GalleryCenter);
             Tell("서쪽에서 인장 획득 · 동쪽에서 강화 / 동전 / 무적 · 장치 앞에서 G");
+        }
+
+        // 보스 변경과 인장 페이지 넘기기가 같은 모양의 바닥 화살표를 사용합니다.
+        static void DrawSelectionArrow(Transform root, Vector2 point, int direction)
+        {
+            for (int y=-1; y<=1; y+=2)
+                Ink.Shape("Selection arrow",root,point+new Vector2(0,y*.24f),new Vector2(.84f,.19f),
+                    Ink.Gold,-90,false,-direction*y*38);
+            FloorText(root,"G",point+Vector2.down*.94f,.20f);
+        }
+
+        static TextMesh FloorText(Transform root, string text, Vector2 point, float size)
+        {
+            var key=new GameObject("Floor text").AddComponent<TextMesh>();
+            key.transform.SetParent(root,false);
+            key.transform.SetPositionAndRotation(PaperWorld.Point(GalleryCenter+point,.05f),Quaternion.Euler(90,0,0));
+            key.anchor=TextAnchor.MiddleCenter;
+            key.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            key.fontSize=36; key.characterSize=size; key.text=text;
+            var ink=key.GetComponent<MeshRenderer>();
+            ink.sharedMaterial=key.font.material; ink.sortingOrder=-890;
+            return key;
         }
 
         void RegisterTrialBoss(TrialBossEntry entry)
@@ -233,6 +247,7 @@ namespace WesternLemegeton
         {
             FadeHostileBullets();
             trialComplete = true;
+            Seals.RoomCleared();
             State = RunState.Exit;
             if (trialAudio) trialAudio.StopMusic();
             Tell("시험 완료 · 남쪽 포탈에서 F로 다시 선택");
@@ -262,6 +277,7 @@ namespace WesternLemegeton
                 {
                     int step = At(ArrowPoint(-1)) ? -1 : At(ArrowPoint(1)) ? 1 : 0;
                     if (step != 0) CycleTrialBoss(step);
+                    else if (SealPageStep != 0) TurnSealPage(SealPageStep);
                     else if (UseTrainingStation()) return true;
                 }
                 if (Input.GetKeyDown(KeyCode.T))

@@ -72,7 +72,7 @@ namespace WesternLemegeton
    return best;
   }
   public void Mark(Enemy e){marked=e && !e.ExcludeFromRavenTarget ? e : null;}
-  public void Command(){if(Cooldown>0||!Dungeon.I.Running||Dungeon.I.IsTown)return;Active=Dungeon.I.PassiveStats.Evaluate("CrowDuration",60);Cooldown=10;attack=0;Ink.Ring(transform.position,1.1f,Ink.Cyan);}
+  public void Command(){if(Cooldown>0||!Dungeon.I.Running||Dungeon.I.IsTown)return;Active=Dungeon.I.PassiveStats.Evaluate("CrowDuration",60);Cooldown=10*Dungeon.I.Seals.RavenCooldownScale;attack=0;Ink.Ring(transform.position,1.1f,Ink.Cyan);}
   public void OfferLink(Enemy e,long id)
   {
    if(LinkCooldown>0||Linking)return;var g=Dungeon.I;
@@ -153,7 +153,7 @@ namespace WesternLemegeton
    {
     CurrentState=RavenState.LinkAttack;linkTime-=dt;CombatArt.Pose(art,"RavenLink",1.8f);
     if(linkTarget&&!linkTarget.Dead)transform.position=ApproachTarget(transform.position,linkTarget.transform.position,dt*25);
-    if(linkTime<=0){Vector2 p=linkTarget&&!linkTarget.Dead?(Vector2)linkTarget.transform.position:(Vector2)transform.position;foreach(var e in g.Enemies)if(e&&!e.Dead&&Vector2.Distance(p,e.transform.position)<2.5f)DealDamage(e,45,StigmaAttackKind.Link);Ink.Ring(p,2.5f,Ink.Cyan,.4f);LinkCooldown=8;linkTarget=null;}return;
+    if(linkTime<=0){Vector2 p=linkTarget&&!linkTarget.Dead?(Vector2)linkTarget.transform.position:(Vector2)transform.position;foreach(var e in g.Enemies)if(e&&!e.Dead&&Vector2.Distance(p,e.transform.position)<2.5f)DealDamage(e,45,StigmaAttackKind.Link);Ink.Ring(p,2.5f,Ink.Cyan,.4f);LinkCooldown=8*g.Seals.SkillCooldownScale;linkTarget=null;}return;
    }
    CombatArt.Pose(art,"Raven",1.1f);
    Vector2 follow=g.Pos+new Vector2(-.95f,1.15f+Mathf.Sin(Time.time*3)*.15f),goal=follow;Enemy target=null;
@@ -174,6 +174,7 @@ namespace WesternLemegeton
    var g=Dungeon.I;
    if (enemy.HandlesDirectHit(StigmaOwner.Raven, false, 0)) return;
    g.Stigmas.Combat.Hit(enemy,StigmaOwner.Raven,kind,EvaluateRavenDamage(damage));
+   g.Seals.RavenHit(enemy);
   }
   // Evaluate the owner's common attack modifiers once before routing the hit.
   private float EvaluateRavenDamage(float baseDamage)=>Dungeon.I.PassiveStats.Evaluate(WesternPassiveStatKeys.RavenAttack,baseDamage);
